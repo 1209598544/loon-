@@ -1,12 +1,12 @@
 #!name=ikuuu 每日签到
-#!desc=每天 8:00 自动签到 ikuuu.org。点进插件有两个开关：通知签到结果、通知剩余流量（签到后直接读页面拿最新剩余流量）；指定节点可以下拉选走哪个策略组，默认跟随当前分流。先用浏览器登录 ikuuu.org 抓取一次 Cookie，之后每天定时签到并通知。
+#!desc=每天 8:00 自动签到 ikuuu.org。点进插件有两个开关：通知签到结果、通知剩余流量（签到后直接读页面拿最新剩余流量）；指定节点可以下拉选走节点选择还是直连，默认走节点选择。先用浏览器登录 ikuuu.org 抓取一次 Cookie，之后每天定时签到并通知。
 #!author=Muse
 #!icon=https://ikuuu.org/favicon.ico
 
 [Argument]
 notify_result = switch,true,type=boolean,tag=通知签到结果,desc=签到后推送结果通知，关掉就不提示
 notify_traffic = switch,true,type=boolean,tag=通知剩余流量,desc=通知里附带剩余流量（签到后直接读页面）
-node = select,"跟随分流","DIRECT","节点选择","谷歌服务","苹果服务","电报信息","奈飞视频","迪士尼+","油管视频","哔哩哔哩",type=string,tag=指定节点,desc=点一下选走哪个策略组，默认跟随当前分流
+node = select,"节点选择","DIRECT",type=string,tag=指定节点,desc=点一下选走节点选择还是直连
 
 [Script]
 http-request ^https:\/\/ikuuu\.org\/user script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js, requires-body=false, timeout=30, tag=ikuuu Cookie 获取

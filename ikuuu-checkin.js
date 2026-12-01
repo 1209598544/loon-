@@ -8,8 +8,7 @@
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
 //  notify_traffic 是否在通知里附带剩余流量（默认开）
-//  node  手动指定节点（下拉选；“跟随分流”=不指定，按当前分流走；DIRECT=直连；
-//        选策略组名=走那个策略组）
+//  node  手动指定节点（下拉选：“节点选择”=走节点选择策略组；DIRECT=直连）
 
 var COOKIE_KEY = "ikuuu_cookie";
 var CHECKIN_URL = "https://ikuuu.org/user/checkin";
