@@ -1,16 +1,15 @@
 #!name=ikuuu 每日签到
-#!desc=每天 8:00 自动签到 ikuuu.org。点进插件有三个开关：通知签到结果、通知剩余流量、先读流量再签到（页面读数 + 本次赠送，算出签到后剩余流量）。先用浏览器登录 ikuuu.org 抓取一次 Cookie，之后每天定时签到并通知。
+#!desc=每天 8:00 自动签到 ikuuu.org。点进插件有两个开关：通知签到结果、通知剩余流量（签到后直接读页面拿最新剩余流量）。先用浏览器登录 ikuuu.org 抓取一次 Cookie，之后每天定时签到并通知。
 #!author=Muse
 #!icon=https://ikuuu.org/favicon.ico
 
 [Argument]
 notify_result = switch,true,type=boolean,tag=通知签到结果,desc=签到后推送结果通知，关掉就不提示
-notify_traffic = switch,true,type=boolean,tag=通知剩余流量,desc=通知里附带剩余流量
-read_before = switch,true,type=boolean,tag=先读流量再签到,desc=开：签到前读页面剩余流量，用「页面读数 + 本次赠送」算签到后剩余；关：签到后直接读页面
+notify_traffic = switch,true,type=boolean,tag=通知剩余流量,desc=通知里附带剩余流量（签到后直接读页面）
 
 [Script]
 http-request ^https:\/\/ikuuu\.org\/user script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js, requires-body=false, timeout=30, tag=ikuuu Cookie 获取
-cron "0 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js, timeout=60, tag=ikuuu 每日签到, argument=[{notify_result},{notify_traffic},{read_before}]
+cron "0 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js, timeout=60, tag=ikuuu 每日签到, argument=[{notify_result},{notify_traffic}]
 
 [MITM]
 hostname = ikuuu.org

@@ -3,13 +3,11 @@
 //  1. http-request 模式：打开 ikuuu.org 的用户中心时，自动抓取登录 Cookie 保存到本地
 //  2. cron 模式：每天定时用保存的 Cookie 请求签到接口，并按插件开关通知结果和剩余流量
 // 签到接口：POST https://ikuuu.org/user/checkin（SSPanel 通用接口）
-// 剩余流量：从用户中心页面 https://ikuuu.org/user 读取
+// 剩余流量：签到后从用户中心页面 https://ikuuu.org/user 直接读取最新值
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到，都是 true/false）：
 //  notify_result  是否通知签到结果（默认开）
 //  notify_traffic 是否在通知里附带剩余流量（默认开）
-//  read_before    先读流量再签到（默认开）：签到前读页面剩余流量，再用「页面读数 + 本次赠送」
-//                 算出签到后剩余流量；关掉则签到后直接读页面拿最新剩余流量
 
 var COOKIE_KEY = "ikuuu_cookie";
 var CHECKIN_URL = "https://ikuuu.org/user/checkin";
@@ -18,26 +16,23 @@ var UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605
 
 // ---------- 开关解析 ----------
 function getOptions() {
-  var opts = { notify_result: true, notify_traffic: true, read_before: true };
+  var opts = { notify_result: true, notify_traffic: true };
   try {
     var arg = (typeof $argument !== "undefined") ? $argument : null;
     if (arg && typeof arg === "object") {
-      // 插件参数列表：{notify_result: true, notify_traffic: true, read_before: true}
+      // 插件参数列表：{notify_result: true, notify_traffic: true}
       if (typeof arg.notify_result === "boolean") opts.notify_result = arg.notify_result;
       if (typeof arg.notify_traffic === "boolean") opts.notify_traffic = arg.notify_traffic;
-      if (typeof arg.read_before === "boolean") opts.read_before = arg.read_before;
       // 兼容字符串形式的 "true"/"false"
       if (typeof arg.notify_result === "string") opts.notify_result = arg.notify_result !== "false";
       if (typeof arg.notify_traffic === "string") opts.notify_traffic = arg.notify_traffic !== "false";
-      if (typeof arg.read_before === "string") opts.read_before = arg.read_before !== "false";
     } else if (typeof arg === "string" && arg) {
-      // 兼容字符串参数："notify_result=true&notify_traffic=true&read_before=true" 或 JSON
+      // 兼容字符串参数："notify_result=true&notify_traffic=true" 或 JSON
       try {
         var obj = JSON.parse(arg);
         if (obj && typeof obj === "object") {
           if (typeof obj.notify_result === "boolean") opts.notify_result = obj.notify_result;
           if (typeof obj.notify_traffic === "boolean") opts.notify_traffic = obj.notify_traffic;
-          if (typeof obj.read_before === "boolean") opts.read_before = obj.read_before;
         }
       } catch (e) {
         var parts = arg.split("&");
@@ -47,7 +42,6 @@ function getOptions() {
             var v = kv[1] === "true" || kv[1] === "1";
             if (kv[0] === "notify_result") opts.notify_result = v;
             if (kv[0] === "notify_traffic") opts.notify_traffic = v;
-            if (kv[0] === "read_before") opts.read_before = v;
           }
         }
       }
@@ -104,15 +98,6 @@ function parseTrafficFromPage(html) {
   return null;
 }
 
-// 从签到返回的 msg 里找本次赠送的流量，如“获得了 250 MB 流量”，找不到返回 null
-function parseBonusFromMsg(msg) {
-  if (!msg) return null;
-  var m = msg.match(/获得[^0-9]{0,20}?(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB)/);
-  if (m) return toMB(m[1], m[2]);
-  m = msg.match(/(\d+(?:\.\d+)?)\s*(TB|GB|MB)/);
-  return m ? toMB(m[1], m[2]) : null;
-}
-
 // ---------- http-request 模式：抓 Cookie ----------
 if (typeof $request !== "undefined" && $request && $request.headers) {
   var headers = $request.headers;
@@ -147,8 +132,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
     }
 
     // 签到完成后，根据开关决定通知内容
-    // beforeMB：签到前读到的剩余流量（read_before 开时才有）
-    function finishCheckin(result, msg, beforeMB) {
+    function finishCheckin(result, msg) {
       var isSuccess = result && result.ret === 1;
       var alreadyDone = !isSuccess && msg && (msg.indexOf("已经") !== -1 || msg.indexOf("重复") !== -1);
 
@@ -170,54 +154,36 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
         $done();
       }
 
-      // 不通知流量就不多请求页面
+      // 不通知流量就不多请求页面；否则签到后直接读页面拿最新剩余流量
       if (!opts.notify_traffic) { notify(null); return; }
-
-      // 先读流量模式：页面读数 + 本次赠送
-      if (opts.read_before && beforeMB != null) {
-        var bonus = parseBonusFromMsg(msg);
-        if (isSuccess && bonus != null) { notify(beforeMB + bonus); return; }
-        if (alreadyDone) { notify(beforeMB); return; }
-        // 赠送解析不到，签到后再读一次页面
-      }
-      // 其他情况：签到后直接读页面拿最新剩余流量
       fetchTraffic(function (afterMB) { notify(afterMB); });
     }
 
-    function doCheckin(beforeMB) {
-      $httpClient.post({
-        url: CHECKIN_URL,
-        headers: {
-          "Cookie": savedCookie,
-          "Accept": "application/json, text/javascript, */*; q=0.01",
-          "X-Requested-With": "XMLHttpRequest",
-          "User-Agent": UA,
-          "Referer": USER_URL,
-          "Origin": "https://ikuuu.org"
-        },
-        body: ""
-      }, function (error, response, data) {
-        if (error) {
-          $notification.post("ikuuu 签到", "签到失败", "网络请求出错：" + error);
-          $done();
-          return;
-        }
-        try {
-          var result = JSON.parse(data);
-          var msg = result.msg || "签到完成";
-          finishCheckin(result, msg, beforeMB);
-        } catch (e) {
-          $notification.post("ikuuu 签到", "签到失败", "服务器返回异常，Cookie 可能已过期，请重新登录 ikuuu.org 抓取一次。");
-          $done();
-        }
-      });
-    }
-
-    // 先读流量模式：签到前先读一次页面；否则直接签到
-    if (opts.read_before && opts.notify_traffic) {
-      fetchTraffic(function (mb) { doCheckin(mb); });
-    } else {
-      doCheckin(null);
-    }
+    $httpClient.post({
+      url: CHECKIN_URL,
+      headers: {
+        "Cookie": savedCookie,
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "X-Requested-With": "XMLHttpRequest",
+        "User-Agent": UA,
+        "Referer": USER_URL,
+        "Origin": "https://ikuuu.org"
+      },
+      body: ""
+    }, function (error, response, data) {
+      if (error) {
+        $notification.post("ikuuu 签到", "签到失败", "网络请求出错：" + error);
+        $done();
+        return;
+      }
+      try {
+        var result = JSON.parse(data);
+        var msg = result.msg || "签到完成";
+        finishCheckin(result, msg);
+      } catch (e) {
+        $notification.post("ikuuu 签到", "签到失败", "服务器返回异常，Cookie 可能已过期，请重新登录 ikuuu.org 抓取一次。");
+        $done();
+      }
+    });
   }
 }
