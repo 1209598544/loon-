@@ -1,6 +1,6 @@
 #!name=ikuuu 每日签到
 #!desc=每天 8:00 自动签到 ikuuu.org。点进插件有三个开关：通知签到结果、通知剩余流量（签到后直接读页面拿最新剩余流量）、通知 Cookie 获取成功；指定节点可以下拉选走节点选择还是直连，默认走节点选择。先用浏览器登录 ikuuu.org 抓取一次 Cookie，之后每天定时签到并通知。
-#!icon=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-icon.png
+#!icon=https://raw.githubusercontent.com/1209598544/loon-/main/image.png
 #!author=Muse
 
 [Argument]
