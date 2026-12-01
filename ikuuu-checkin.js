@@ -8,7 +8,8 @@
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
 //  notify_traffic 是否在通知里附带剩余流量（默认开）
-//  node  手动指定节点（默认空=跟随当前分流；填 DIRECT=直连；填节点名或策略组名=走那个节点）
+//  node  手动指定节点（下拉选；“跟随分流”=不指定，按当前分流走；DIRECT=直连；
+//        选策略组名=走那个策略组）
 
 var COOKIE_KEY = "ikuuu_cookie";
 var CHECKIN_URL = "https://ikuuu.org/user/checkin";
@@ -16,6 +17,13 @@ var USER_URL = "https://ikuuu.org/user";
 var UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
 // ---------- 开关解析 ----------
+// 下拉框的“跟随分流”表示不指定节点，按当前分流走；其他值原样传给 $httpClient 的 node 参数
+function normalizeNode(value) {
+  var v = String(value == null ? "" : value).replace(/^\s+|\s+$/g, "");
+  if (v === "" || v === "跟随分流" || v === "默认" || v === "自动") return "";
+  return v;
+}
+
 function getOptions() {
   var opts = { notify_result: true, notify_traffic: true, node: "" };
   try {
@@ -27,7 +35,7 @@ function getOptions() {
       // 兼容字符串形式的 "true"/"false"
       if (typeof arg.notify_result === "string") opts.notify_result = arg.notify_result !== "false";
       if (typeof arg.notify_traffic === "string") opts.notify_traffic = arg.notify_traffic !== "false";
-      if (typeof arg.node === "string") opts.node = arg.node.replace(/^\s+|\s+$/g, "");
+      if (typeof arg.node === "string") opts.node = normalizeNode(arg.node);
     } else if (typeof arg === "string" && arg) {
       // 兼容字符串参数："notify_result=true&notify_traffic=true&node=" 或 JSON
       try {
@@ -35,7 +43,7 @@ function getOptions() {
         if (obj && typeof obj === "object") {
           if (typeof obj.notify_result === "boolean") opts.notify_result = obj.notify_result;
           if (typeof obj.notify_traffic === "boolean") opts.notify_traffic = obj.notify_traffic;
-          if (typeof obj.node === "string") opts.node = obj.node.replace(/^\s+|\s+$/g, "");
+          if (typeof obj.node === "string") opts.node = normalizeNode(obj.node);
         }
       } catch (e) {
         var parts = arg.split("&");
@@ -45,7 +53,7 @@ function getOptions() {
             var v = kv[1] === "true" || kv[1] === "1";
             if (kv[0] === "notify_result") opts.notify_result = v;
             if (kv[0] === "notify_traffic") opts.notify_traffic = v;
-            if (kv[0] === "node") opts.node = kv[1];
+            if (kv[0] === "node") opts.node = normalizeNode(kv[1]);
           }
         }
       }
