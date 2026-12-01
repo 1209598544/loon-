@@ -8,6 +8,7 @@
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
 //  notify_traffic 是否在通知里附带剩余流量（默认开）
+//  notify_cookie  抓到 Cookie 后是否通知（默认开，关掉就静默保存）
 //  node  手动指定节点（下拉选：“节点选择”=走节点选择策略组；DIRECT=直连）
 
 var COOKIE_KEY = "ikuuu_cookie";
@@ -24,24 +25,27 @@ function normalizeNode(value) {
 }
 
 function getOptions() {
-  var opts = { notify_result: true, notify_traffic: true, node: "" };
+  var opts = { notify_result: true, notify_traffic: true, notify_cookie: true, node: "" };
   try {
     var arg = (typeof $argument !== "undefined") ? $argument : null;
     if (arg && typeof arg === "object") {
-      // 插件参数列表：{notify_result: true, notify_traffic: true, node: ""}
+      // 插件参数列表：{notify_result: true, notify_traffic: true, notify_cookie: true, node: ""}
       if (typeof arg.notify_result === "boolean") opts.notify_result = arg.notify_result;
       if (typeof arg.notify_traffic === "boolean") opts.notify_traffic = arg.notify_traffic;
+      if (typeof arg.notify_cookie === "boolean") opts.notify_cookie = arg.notify_cookie;
       // 兼容字符串形式的 "true"/"false"
       if (typeof arg.notify_result === "string") opts.notify_result = arg.notify_result !== "false";
       if (typeof arg.notify_traffic === "string") opts.notify_traffic = arg.notify_traffic !== "false";
+      if (typeof arg.notify_cookie === "string") opts.notify_cookie = arg.notify_cookie !== "false";
       if (typeof arg.node === "string") opts.node = normalizeNode(arg.node);
     } else if (typeof arg === "string" && arg) {
-      // 兼容字符串参数："notify_result=true&notify_traffic=true&node=" 或 JSON
+      // 兼容字符串参数："notify_result=true&notify_traffic=true&notify_cookie=true&node=" 或 JSON
       try {
         var obj = JSON.parse(arg);
         if (obj && typeof obj === "object") {
           if (typeof obj.notify_result === "boolean") opts.notify_result = obj.notify_result;
           if (typeof obj.notify_traffic === "boolean") opts.notify_traffic = obj.notify_traffic;
+          if (typeof obj.notify_cookie === "boolean") opts.notify_cookie = obj.notify_cookie;
           if (typeof obj.node === "string") opts.node = normalizeNode(obj.node);
         }
       } catch (e) {
@@ -52,6 +56,7 @@ function getOptions() {
             var v = kv[1] === "true" || kv[1] === "1";
             if (kv[0] === "notify_result") opts.notify_result = v;
             if (kv[0] === "notify_traffic") opts.notify_traffic = v;
+            if (kv[0] === "notify_cookie") opts.notify_cookie = v;
             if (kv[0] === "node") opts.node = normalizeNode(kv[1]);
           }
         }
@@ -110,17 +115,20 @@ function parseTrafficFromPage(html) {
 }
 
 // ---------- http-request 模式：抓 Cookie ----------
+// cron 模式共用同一份开关；http-request 只用到 notify_cookie
+var opts = getOptions();
 if (typeof $request !== "undefined" && $request && $request.headers) {
   var headers = $request.headers;
   var cookie = headers["Cookie"] || headers["cookie"] || "";
   if (cookie) {
     $persistentStore.write(cookie, COOKIE_KEY);
-    $notification.post("ikuuu 签到", "Cookie 获取成功", "已保存登录状态，每天 8:00 自动签到。");
+    if (opts.notify_cookie) {
+      $notification.post("ikuuu 签到", "Cookie 获取成功", "已保存登录状态，每天 8:00 自动签到。");
+    }
   }
   $done({});
 } else {
   // ---------- cron 模式：签到 ----------
-  var opts = getOptions();
   var savedCookie = $persistentStore.read(COOKIE_KEY);
 
   if (!savedCookie) {
