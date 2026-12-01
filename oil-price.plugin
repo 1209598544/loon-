@@ -1,0 +1,14 @@
+#!name=油价变化提醒
+#!desc=每天 8:00 检查92号汽油价格, 变化时通知。省份和油种可以在插件参数里改, 首次运行会记录当前油价, 之后只有变化才提醒。数据源: 万年历今日油价。
+#!icon=https://raw.githubusercontent.com/1209598544/loon-/main/image.png
+#!author=Muse
+
+[Argument]
+province = select,"广东","北京","上海","天津","重庆","福建","甘肃","广西","贵州","海南","河北","河南","湖北","湖南","吉林","江苏","江西","辽宁","内蒙古","安徽","宁夏","青海","山东","陕西","山西","四川","西藏","黑龙江","新疆","云南","浙江","深圳",type=string,tag=省份,desc=选你平时加油的省份, 默认广东
+fuel = select,"92","95","98","0",type=string,tag=油种,desc=92号汽油 / 95号汽油 / 98号汽油 / 0号柴油, 默认92
+
+[Script]
+cron "0 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/oil-price.js, timeout=30, tag=油价变化提醒, argument=[{province},{fuel}]
+
+[MITM]
+hostname =
