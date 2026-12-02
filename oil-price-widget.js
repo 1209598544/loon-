@@ -5,30 +5,21 @@
 //  2. 在 Scriptable 里点 + 新建脚本, 把这个文件全部内容粘贴进去, 保存, 名字随便, 比如 “油价”
 //  3. 长按桌面 -> 添加小组件 -> 选 Scriptable -> 选小号或中号 -> 点小组件选刚才保存的脚本
 //  4. 长按小组件 -> 编辑小组件 -> 参数里填省份, 比如 “广东”, 不填默认广东
-//     也可以填 “广东,92” 这种, 第二个是你要突出的油种, 92 / 95 / 98 / 0
 // 小组件会由系统定时刷新, 点一下小组件也会刷新
+// 只显示 92 和 95, 不显示 98 和柴油
 //
 // ===== 在这里改默认设置 =====
 const DEFAULT_PROVINCE = "广东";
-const DEFAULT_FUEL = "92";
 // ============================
 
 const URL = "https://m.wannianli.tianqi.com/jisuanqi/youjia";
 
-// 参数: 小组件设置里的参数, 比如 “广东” 或 “广东,92”
+// 参数: 小组件设置里的参数, 就是省份, 比如 “广东”
 let province = DEFAULT_PROVINCE;
-let fuel = DEFAULT_FUEL;
 try {
   const p = (typeof args !== "undefined" && args.widgetParameter) ? String(args.widgetParameter).trim() : "";
-  if (p) {
-    const parts = p.split(/[,，、\s]+/).filter(Boolean);
-    if (parts[0]) province = parts[0];
-    if (parts[1]) fuel = parts[1];
-  }
+  if (p) province = p.split(/[,，、\s]+/)[0];
 } catch (e) {}
-
-const FUEL_NAMES = { "92": "92号", "95": "95号", "98": "98号", "0": "0号柴油" };
-const FUEL_LABELS = ["92号", "95号", "98号", "0号柴油"];
 
 function parsePrices(text, prov) {
   const plain = text.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ");
@@ -79,74 +70,65 @@ async function loadData() {
 
 function buildWidget(data) {
   const widget = new ListWidget();
-  widget.setPadding(12, 14, 12, 14);
+  widget.setPadding(14, 16, 14, 16);
   const gradient = new LinearGradient();
   gradient.locations = [0, 1];
   gradient.colors = [new Color("#1c1c1e"), new Color("#2c2c2e")];
   widget.backgroundGradient = gradient;
 
-  const fuelIdx = { "92": 0, "95": 1, "98": 2, "0": 3 }[String(fuel)] ?? 0;
-  const mainPrice = data.prices[fuelIdx];
-  const mainLabel = FUEL_NAMES[String(fuel)] || "92号";
+  // 只显示 92 和 95, prices[0] 是 92, prices[1] 是 95
+  const items = [
+    { label: "92号", price: data.prices[0] },
+    { label: "95号", price: data.prices[1] },
+  ];
 
-  // 顶部: 省份 + 更新时间
-  const top = widget.addStack();
-  top.layoutHorizontally();
-  const title = top.addText(province + "油价");
+  // 顶部: 省份
+  const title = widget.addText(province + "油价");
   title.font = Font.boldSystemFont(14);
-  title.textColor = Color.white();
-  top.addSpacer();
-  const timeText = top.addText(data.updateTime ? "更新 " + data.updateTime : "");
-  timeText.font = Font.systemFont(11);
-  timeText.textColor = new Color("#a1a1a6");
-  widget.addSpacer(6);
+  title.textColor = new Color("#a1a1a6");
+  widget.addSpacer(10);
 
-  // 主价格: 大字
-  const main = widget.addStack();
-  main.layoutHorizontally();
-  main.centerAlignContent();
-  const priceText = main.addText("¥" + mainPrice);
-  priceText.font = Font.boldSystemFont(32);
-  priceText.textColor = Color.white();
-  const unit = main.addText(" /升 · " + mainLabel + "汽油");
-  unit.font = Font.systemFont(12);
-  unit.textColor = new Color("#d1d1d6");
-  widget.addSpacer(8);
-
-  // 四种油价一行 / 两行
   const isMedium = (typeof config !== "undefined" && config.widgetFamily === "medium") || (typeof config !== "undefined" && config.widgetFamily === "large");
   if (isMedium) {
+    // 中号: 92 和 95 并排, 留白大一点
     const row = widget.addStack();
     row.layoutHorizontally();
-    row.spacing = 10;
-    for (let i = 0; i < 4; i++) {
+    for (const item of items) {
       const col = row.addStack();
       col.layoutVertically();
-      col.centerAlignContent();
-      const lab = col.addText(FUEL_LABELS[i]);
-      lab.font = Font.systemFont(11);
+      const lab = col.addText(item.label);
+      lab.font = Font.systemFont(13);
       lab.textColor = new Color("#a1a1a6");
-      lab.centerAlignText();
-      const val = col.addText(data.prices[i]);
-      val.font = Font.boldSystemFont(15);
-      val.textColor = i === fuelIdx ? new Color("#ffd60a") : Color.white();
-      val.centerAlignText();
-      if (i < 3) row.addSpacer();
+      col.addSpacer(4);
+      const val = col.addText("¥" + item.price);
+      val.font = Font.boldSystemFont(28);
+      val.textColor = Color.white();
+      row.addSpacer();
     }
   } else {
-    const row = widget.addStack();
-    row.layoutHorizontally();
-    row.spacing = 8;
-    for (let i = 0; i < 4; i++) {
-      if (i === fuelIdx) continue;
-      const t = row.addText(FUEL_LABELS[i] + " " + data.prices[i]);
-      t.font = Font.systemFont(11);
-      t.textColor = new Color("#a1a1a6");
+    // 小号: 92 一行, 95 一行, 干净
+    for (const item of items) {
+      const row = widget.addStack();
+      row.layoutHorizontally();
+      row.centerAlignContent();
+      const lab = row.addText(item.label);
+      lab.font = Font.systemFont(14);
+      lab.textColor = new Color("#a1a1a6");
+      row.addSpacer();
+      const val = row.addText("¥" + item.price);
+      val.font = Font.boldSystemFont(26);
+      val.textColor = Color.white();
+      widget.addSpacer(8);
     }
   }
 
+  widget.addSpacer();
+  // 底部: 更新时间, 小字
+  const timeText = widget.addText(data.updateTime ? "更新于 " + data.updateTime : "");
+  timeText.font = Font.systemFont(11);
+  timeText.textColor = new Color("#8e8e93");
+
   if (data.fromCache) {
-    widget.addSpacer(4);
     const c = widget.addText("离线缓存");
     c.font = Font.systemFont(10);
     c.textColor = new Color("#ff9f0a");
