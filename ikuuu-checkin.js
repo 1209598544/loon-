@@ -9,9 +9,7 @@
 //  notify_result  是否通知签到结果（默认开）
 //  notify_traffic 是否在通知里附带剩余流量（默认开）
 //  notify_cookie  抓到 Cookie 后是否通知（默认开，关掉就静默保存）
-//  node  手动指定节点（下拉选：“节点选择”=走节点选择策略组；DIRECT=直连）
-// 兜底：如果指定节点请求失败（比如 SSL 握手失败），自动改走 DIRECT 重试一次，
-// 这样就算 Loon 里还保存着旧的“节点选择”，签到也不会再因为节点问题失败。
+// 签到固定走 DIRECT 直连，不再提供节点选择。
 
 var COOKIE_KEY = "ikuuu_cookie";
 var CHECKIN_URL = "https://ikuuu.org/user/checkin";
@@ -19,19 +17,12 @@ var USER_URL = "https://ikuuu.org/user";
 var UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
 // ---------- 开关解析 ----------
-// 下拉框的“跟随分流”表示不指定节点，按当前分流走；其他值原样传给 $httpClient 的 node 参数
-function normalizeNode(value) {
-  var v = String(value == null ? "" : value).replace(/^\s+|\s+$/g, "");
-  if (v === "" || v === "跟随分流" || v === "默认" || v === "自动") return "";
-  return v;
-}
-
 function getOptions() {
-  var opts = { notify_result: true, notify_traffic: true, notify_cookie: true, node: "" };
+  var opts = { notify_result: true, notify_traffic: true, notify_cookie: true };
   try {
     var arg = (typeof $argument !== "undefined") ? $argument : null;
     if (arg && typeof arg === "object") {
-      // 插件参数列表：{notify_result: true, notify_traffic: true, notify_cookie: true, node: ""}
+      // 插件参数列表：{notify_result: true, notify_traffic: true, notify_cookie: true}
       if (typeof arg.notify_result === "boolean") opts.notify_result = arg.notify_result;
       if (typeof arg.notify_traffic === "boolean") opts.notify_traffic = arg.notify_traffic;
       if (typeof arg.notify_cookie === "boolean") opts.notify_cookie = arg.notify_cookie;
@@ -39,16 +30,14 @@ function getOptions() {
       if (typeof arg.notify_result === "string") opts.notify_result = arg.notify_result !== "false";
       if (typeof arg.notify_traffic === "string") opts.notify_traffic = arg.notify_traffic !== "false";
       if (typeof arg.notify_cookie === "string") opts.notify_cookie = arg.notify_cookie !== "false";
-      if (typeof arg.node === "string") opts.node = normalizeNode(arg.node);
     } else if (typeof arg === "string" && arg) {
-      // 兼容字符串参数："notify_result=true&notify_traffic=true&notify_cookie=true&node=" 或 JSON
+      // 兼容字符串参数："notify_result=true&notify_traffic=true&notify_cookie=true" 或 JSON
       try {
         var obj = JSON.parse(arg);
         if (obj && typeof obj === "object") {
           if (typeof obj.notify_result === "boolean") opts.notify_result = obj.notify_result;
           if (typeof obj.notify_traffic === "boolean") opts.notify_traffic = obj.notify_traffic;
           if (typeof obj.notify_cookie === "boolean") opts.notify_cookie = obj.notify_cookie;
-          if (typeof obj.node === "string") opts.node = normalizeNode(obj.node);
         }
       } catch (e) {
         var parts = arg.split("&");
@@ -59,7 +48,6 @@ function getOptions() {
             if (kv[0] === "notify_result") opts.notify_result = v;
             if (kv[0] === "notify_traffic") opts.notify_traffic = v;
             if (kv[0] === "notify_cookie") opts.notify_cookie = v;
-            if (kv[0] === "node") opts.node = normalizeNode(kv[1]);
           }
         }
       }
@@ -144,13 +132,9 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
     };
 
-    // 当前实际走的节点：签到成功用的那个节点，流量查询也跟着走它
-    var effectiveNode = opts.node;
-
-    // 读一次用户中心页面，返回剩余流量（MB），失败返回 null
+    // 读一次用户中心页面，返回剩余流量（MB），失败返回 null；固定走 DIRECT
     function fetchTraffic(callback) {
-      var reqOpts = { url: USER_URL, headers: baseHeaders };
-      if (effectiveNode) reqOpts.node = effectiveNode;
+      var reqOpts = { url: USER_URL, headers: baseHeaders, node: "DIRECT" };
       $httpClient.get(reqOpts, function (error, response, data) {
         if (error || !data) { callback(null); return; }
         callback(parseTrafficFromPage(data));
@@ -185,9 +169,8 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       fetchTraffic(function (afterMB) { notify(afterMB); });
     }
 
-    // 签到请求：先走指定节点；如果网络请求失败（比如 SSL 握手失败），
-    // 且还没试过 DIRECT，就自动改走 DIRECT 重试一次。两次都失败才通知失败。
-    function postCheckin(nodeValue, isRetry) {
+    // 签到请求：固定走 DIRECT
+    function postCheckin() {
       var postOpts = {
         url: CHECKIN_URL,
         headers: {
@@ -198,20 +181,15 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           "Referer": USER_URL,
           "Origin": "https://ikuuu.org"
         },
-        body: ""
+        body: "",
+        node: "DIRECT"
       };
-      if (nodeValue) postOpts.node = nodeValue;
       $httpClient.post(postOpts, function (error, response, data) {
         if (error) {
-          if (!isRetry && nodeValue && nodeValue !== "DIRECT") {
-            postCheckin("DIRECT", true);
-            return;
-          }
           $notification.post("ikuuu 签到", "签到失败", "网络请求出错：" + error);
           $done();
           return;
         }
-        effectiveNode = nodeValue;
         try {
           var result = JSON.parse(data);
           var msg = result.msg || "签到完成";
@@ -222,6 +200,6 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
         }
       });
     }
-    postCheckin(opts.node, false);
+    postCheckin();
   }
 }
