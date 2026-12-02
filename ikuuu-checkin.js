@@ -1,14 +1,12 @@
 // ikuuu 每日自动签到脚本（Loon 用）
-// 两种运行模式共用一个文件：
-//  1. http-request 模式：打开 ikuuu.org 的用户中心时，自动抓取登录 Cookie 保存到本地
-//  2. cron 模式：每天定时用保存的 Cookie 请求签到接口，并按插件开关通知结果和剩余流量
+// 只有 cron 模式：每天定时用之前保存的 Cookie 请求签到接口，
+// 并按插件开关通知结果和剩余流量。不再自动抓取 Cookie。
 // 签到接口：POST https://ikuuu.org/user/checkin（SSPanel 通用接口）
 // 剩余流量：签到后从用户中心页面 https://ikuuu.org/user 直接读取最新值
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
 //  notify_traffic 是否在通知里附带剩余流量（默认开）
-//  notify_cookie  抓到 Cookie 后是否通知（默认开，关掉就静默保存）
 // 签到固定走 DIRECT 直连，不再提供节点选择。
 
 var COOKIE_KEY = "ikuuu_cookie";
@@ -18,26 +16,23 @@ var UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605
 
 // ---------- 开关解析 ----------
 function getOptions() {
-  var opts = { notify_result: true, notify_traffic: true, notify_cookie: true };
+  var opts = { notify_result: true, notify_traffic: true };
   try {
     var arg = (typeof $argument !== "undefined") ? $argument : null;
     if (arg && typeof arg === "object") {
-      // 插件参数列表：{notify_result: true, notify_traffic: true, notify_cookie: true}
+      // 插件参数列表：{notify_result: true, notify_traffic: true}
       if (typeof arg.notify_result === "boolean") opts.notify_result = arg.notify_result;
       if (typeof arg.notify_traffic === "boolean") opts.notify_traffic = arg.notify_traffic;
-      if (typeof arg.notify_cookie === "boolean") opts.notify_cookie = arg.notify_cookie;
       // 兼容字符串形式的 "true"/"false"
       if (typeof arg.notify_result === "string") opts.notify_result = arg.notify_result !== "false";
       if (typeof arg.notify_traffic === "string") opts.notify_traffic = arg.notify_traffic !== "false";
-      if (typeof arg.notify_cookie === "string") opts.notify_cookie = arg.notify_cookie !== "false";
     } else if (typeof arg === "string" && arg) {
-      // 兼容字符串参数："notify_result=true&notify_traffic=true&notify_cookie=true" 或 JSON
+      // 兼容字符串参数："notify_result=true&notify_traffic=true" 或 JSON
       try {
         var obj = JSON.parse(arg);
         if (obj && typeof obj === "object") {
           if (typeof obj.notify_result === "boolean") opts.notify_result = obj.notify_result;
           if (typeof obj.notify_traffic === "boolean") opts.notify_traffic = obj.notify_traffic;
-          if (typeof obj.notify_cookie === "boolean") opts.notify_cookie = obj.notify_cookie;
         }
       } catch (e) {
         var parts = arg.split("&");
@@ -47,7 +42,6 @@ function getOptions() {
             var v = kv[1] === "true" || kv[1] === "1";
             if (kv[0] === "notify_result") opts.notify_result = v;
             if (kv[0] === "notify_traffic") opts.notify_traffic = v;
-            if (kv[0] === "notify_cookie") opts.notify_cookie = v;
           }
         }
       }
@@ -104,102 +98,88 @@ function parseTrafficFromPage(html) {
   return null;
 }
 
-// ---------- http-request 模式：抓 Cookie ----------
-// cron 模式共用同一份开关；http-request 只用到 notify_cookie
+// ---------- cron 模式：签到，直接用之前保存的 Cookie ----------
 var opts = getOptions();
-if (typeof $request !== "undefined" && $request && $request.headers) {
-  var headers = $request.headers;
-  var cookie = headers["Cookie"] || headers["cookie"] || "";
-  if (cookie) {
-    $persistentStore.write(cookie, COOKIE_KEY);
-    if (opts.notify_cookie) {
-      $notification.post("ikuuu 签到", "Cookie 获取成功", "已保存登录状态，每天 8:00 自动签到。");
-    }
-  }
-  $done({});
+var savedCookie = $persistentStore.read(COOKIE_KEY);
+
+if (!savedCookie) {
+  $notification.post("ikuuu 签到", "签到失败", "没有找到登录 Cookie，请先用浏览器打开 ikuuu.org 登录一次。");
+  $done();
 } else {
-  // ---------- cron 模式：签到 ----------
-  var savedCookie = $persistentStore.read(COOKIE_KEY);
+  var baseHeaders = {
+    "Cookie": savedCookie,
+    "User-Agent": UA,
+    "Referer": USER_URL,
+    "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
+  };
 
-  if (!savedCookie) {
-    $notification.post("ikuuu 签到", "签到失败", "没有找到登录 Cookie，请先用浏览器打开 ikuuu.org 登录一次。");
-    $done();
-  } else {
-    var baseHeaders = {
-      "Cookie": savedCookie,
-      "User-Agent": UA,
-      "Referer": USER_URL,
-      "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
-    };
+  // 读一次用户中心页面，返回剩余流量（MB），失败返回 null；固定走 DIRECT
+  function fetchTraffic(callback) {
+    var reqOpts = { url: USER_URL, headers: baseHeaders, node: "DIRECT" };
+    $httpClient.get(reqOpts, function (error, response, data) {
+      if (error || !data) { callback(null); return; }
+      callback(parseTrafficFromPage(data));
+    });
+  }
 
-    // 读一次用户中心页面，返回剩余流量（MB），失败返回 null；固定走 DIRECT
-    function fetchTraffic(callback) {
-      var reqOpts = { url: USER_URL, headers: baseHeaders, node: "DIRECT" };
-      $httpClient.get(reqOpts, function (error, response, data) {
-        if (error || !data) { callback(null); return; }
-        callback(parseTrafficFromPage(data));
-      });
+  // 签到完成后，根据开关决定通知内容
+  function finishCheckin(result, msg) {
+    var isSuccess = result && result.ret === 1;
+    var alreadyDone = !isSuccess && msg && (msg.indexOf("已经") !== -1 || msg.indexOf("重复") !== -1);
+
+    function notify(remainingMB) {
+      if (isSuccess || alreadyDone) {
+        if (!opts.notify_result) { $done(); return; }
+        var title = alreadyDone ? "ikuuu 签到" : "ikuuu 签到成功";
+        var subtitle = alreadyDone ? "今日已签到" : "";
+        var content = msg;
+        if (opts.notify_traffic) {
+          if (remainingMB != null) content += "\n剩余流量：" + formatMB(remainingMB);
+          else content += "\n剩余流量：读取失败";
+        }
+        $notification.post(title, subtitle, content);
+      } else {
+        // 失败始终通知一次，不然插件坏了都不知道
+        $notification.post("ikuuu 签到", "签到未成功", msg + "（Cookie 可能过期了，请重新登录 ikuuu.org 抓取一次）");
+      }
+      $done();
     }
 
-    // 签到完成后，根据开关决定通知内容
-    function finishCheckin(result, msg) {
-      var isSuccess = result && result.ret === 1;
-      var alreadyDone = !isSuccess && msg && (msg.indexOf("已经") !== -1 || msg.indexOf("重复") !== -1);
+    // 不通知流量就不多请求页面；否则签到后直接读页面拿最新剩余流量
+    if (!opts.notify_traffic) { notify(null); return; }
+    fetchTraffic(function (afterMB) { notify(afterMB); });
+  }
 
-      function notify(remainingMB) {
-        if (isSuccess || alreadyDone) {
-          if (!opts.notify_result) { $done(); return; }
-          var title = alreadyDone ? "ikuuu 签到" : "ikuuu 签到成功";
-          var subtitle = alreadyDone ? "今日已签到" : "";
-          var content = msg;
-          if (opts.notify_traffic) {
-            if (remainingMB != null) content += "\n剩余流量：" + formatMB(remainingMB);
-            else content += "\n剩余流量：读取失败";
-          }
-          $notification.post(title, subtitle, content);
-        } else {
-          // 失败始终通知一次，不然插件坏了都不知道
-          $notification.post("ikuuu 签到", "签到未成功", msg + "（Cookie 可能过期了，请重新登录 ikuuu.org 抓取一次）");
-        }
+  // 签到请求：固定走 DIRECT
+  function postCheckin() {
+    var postOpts = {
+      url: CHECKIN_URL,
+      headers: {
+        "Cookie": savedCookie,
+        "Accept": "application/json, text/javascript, */*; q=0.01",
+        "X-Requested-With": "XMLHttpRequest",
+        "User-Agent": UA,
+        "Referer": USER_URL,
+        "Origin": "https://ikuuu.org"
+      },
+      body: "",
+      node: "DIRECT"
+    };
+    $httpClient.post(postOpts, function (error, response, data) {
+      if (error) {
+        $notification.post("ikuuu 签到", "签到失败", "网络请求出错：" + error);
+        $done();
+        return;
+      }
+      try {
+        var result = JSON.parse(data);
+        var msg = result.msg || "签到完成";
+        finishCheckin(result, msg);
+      } catch (e) {
+        $notification.post("ikuuu 签到", "签到失败", "服务器返回异常，Cookie 可能已过期，请重新登录 ikuuu.org 抓取一次。");
         $done();
       }
-
-      // 不通知流量就不多请求页面；否则签到后直接读页面拿最新剩余流量
-      if (!opts.notify_traffic) { notify(null); return; }
-      fetchTraffic(function (afterMB) { notify(afterMB); });
-    }
-
-    // 签到请求：固定走 DIRECT
-    function postCheckin() {
-      var postOpts = {
-        url: CHECKIN_URL,
-        headers: {
-          "Cookie": savedCookie,
-          "Accept": "application/json, text/javascript, */*; q=0.01",
-          "X-Requested-With": "XMLHttpRequest",
-          "User-Agent": UA,
-          "Referer": USER_URL,
-          "Origin": "https://ikuuu.org"
-        },
-        body: "",
-        node: "DIRECT"
-      };
-      $httpClient.post(postOpts, function (error, response, data) {
-        if (error) {
-          $notification.post("ikuuu 签到", "签到失败", "网络请求出错：" + error);
-          $done();
-          return;
-        }
-        try {
-          var result = JSON.parse(data);
-          var msg = result.msg || "签到完成";
-          finishCheckin(result, msg);
-        } catch (e) {
-          $notification.post("ikuuu 签到", "签到失败", "服务器返回异常，Cookie 可能已过期，请重新登录 ikuuu.org 抓取一次。");
-          $done();
-        }
-      });
-    }
-    postCheckin();
+    });
   }
+  postCheckin();
 }
