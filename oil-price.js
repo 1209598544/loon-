@@ -55,6 +55,17 @@ var fuelIndex = { "92": 0, "95": 1, "98": 2, "0": 3 }[fuel];
 if (fuelIndex === undefined) fuelIndex = 0;
 var fuelName = { "92": "92号汽油", "95": "95号汽油", "98": "98号汽油", "0": "0号柴油" }[fuel] || "92号汽油";
 
+// 手动查看模式: 从 Generic 脚本入口点进来时, $script.name 是 Generic 的 tag
+// 比如 “查看当前油价”, 这时不管价格变没变都直接通知当前油价
+var isManual = false;
+try {
+  if (typeof $script !== "undefined" && $script && $script.name) {
+    var _n = String($script.name);
+    if (_n.indexOf("查看") !== -1 || _n.indexOf("手动") !== -1) isManual = true;
+  }
+  if (typeof $argument !== "undefined" && $argument && typeof $argument === "object" && $argument.mode === "check") isManual = true;
+} catch (e) {}
+
 function parsePrice(text, province, index) {
   // 先去掉 HTML 标签, 变成纯文本, 再按“地区名 + 4个价格”匹配
   // 例如: 广东 7.70 8.34 9.24 7.24
@@ -87,6 +98,16 @@ $httpClient.get(
       return;
     }
     var updateTime = parseUpdateTime(data);
+    if (isManual) {
+      try { $persistentStore.write(price, storeKey); } catch (e) {}
+      $notification.post(
+        "当前油价",
+        province + " " + fuelName + " " + price + "元/升",
+        "数据更新于 " + (updateTime || "今天")
+      );
+      $done();
+      return;
+    }
     var last = null;
     try { last = $persistentStore.read(storeKey); } catch (e) {}
     if (!last) {

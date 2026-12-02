@@ -8,6 +8,7 @@ fuel = select,"92","95","98","0",type=string,tag=油种,desc=92号汽油 / 95号
 
 [Script]
 cron "0 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/oil-price.js, timeout=30, tag=油价变化提醒, argument=[{province},{fuel}]
+generic script-path=https://raw.githubusercontent.com/1209598544/loon-/main/oil-price.js, timeout=30, tag=查看当前油价, argument=[{province},{fuel}], enable=true
 
 [MITM]
 hostname =
