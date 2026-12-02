@@ -10,6 +10,8 @@
 //  notify_traffic 是否在通知里附带剩余流量（默认开）
 //  notify_cookie  抓到 Cookie 后是否通知（默认开，关掉就静默保存）
 //  node  手动指定节点（下拉选：“节点选择”=走节点选择策略组；DIRECT=直连）
+// 兜底：如果指定节点请求失败（比如 SSL 握手失败），自动改走 DIRECT 重试一次，
+// 这样就算 Loon 里还保存着旧的“节点选择”，签到也不会再因为节点问题失败。
 
 var COOKIE_KEY = "ikuuu_cookie";
 var CHECKIN_URL = "https://ikuuu.org/user/checkin";
@@ -142,10 +144,13 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
     };
 
+    // 当前实际走的节点：签到成功用的那个节点，流量查询也跟着走它
+    var effectiveNode = opts.node;
+
     // 读一次用户中心页面，返回剩余流量（MB），失败返回 null
     function fetchTraffic(callback) {
       var reqOpts = { url: USER_URL, headers: baseHeaders };
-      if (opts.node) reqOpts.node = opts.node;
+      if (effectiveNode) reqOpts.node = effectiveNode;
       $httpClient.get(reqOpts, function (error, response, data) {
         if (error || !data) { callback(null); return; }
         callback(parseTrafficFromPage(data));
@@ -180,33 +185,43 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       fetchTraffic(function (afterMB) { notify(afterMB); });
     }
 
-    var postOpts = {
-      url: CHECKIN_URL,
-      headers: {
-        "Cookie": savedCookie,
-        "Accept": "application/json, text/javascript, */*; q=0.01",
-        "X-Requested-With": "XMLHttpRequest",
-        "User-Agent": UA,
-        "Referer": USER_URL,
-        "Origin": "https://ikuuu.org"
-      },
-      body: ""
-    };
-    if (opts.node) postOpts.node = opts.node;
-    $httpClient.post(postOpts, function (error, response, data) {
-      if (error) {
-        $notification.post("ikuuu 签到", "签到失败", "网络请求出错：" + error);
-        $done();
-        return;
-      }
-      try {
-        var result = JSON.parse(data);
-        var msg = result.msg || "签到完成";
-        finishCheckin(result, msg);
-      } catch (e) {
-        $notification.post("ikuuu 签到", "签到失败", "服务器返回异常，Cookie 可能已过期，请重新登录 ikuuu.org 抓取一次。");
-        $done();
-      }
-    });
+    // 签到请求：先走指定节点；如果网络请求失败（比如 SSL 握手失败），
+    // 且还没试过 DIRECT，就自动改走 DIRECT 重试一次。两次都失败才通知失败。
+    function postCheckin(nodeValue, isRetry) {
+      var postOpts = {
+        url: CHECKIN_URL,
+        headers: {
+          "Cookie": savedCookie,
+          "Accept": "application/json, text/javascript, */*; q=0.01",
+          "X-Requested-With": "XMLHttpRequest",
+          "User-Agent": UA,
+          "Referer": USER_URL,
+          "Origin": "https://ikuuu.org"
+        },
+        body: ""
+      };
+      if (nodeValue) postOpts.node = nodeValue;
+      $httpClient.post(postOpts, function (error, response, data) {
+        if (error) {
+          if (!isRetry && nodeValue && nodeValue !== "DIRECT") {
+            postCheckin("DIRECT", true);
+            return;
+          }
+          $notification.post("ikuuu 签到", "签到失败", "网络请求出错：" + error);
+          $done();
+          return;
+        }
+        effectiveNode = nodeValue;
+        try {
+          var result = JSON.parse(data);
+          var msg = result.msg || "签到完成";
+          finishCheckin(result, msg);
+        } catch (e) {
+          $notification.post("ikuuu 签到", "签到失败", "服务器返回异常，Cookie 可能已过期，请重新登录 ikuuu.org 抓取一次。");
+          $done();
+        }
+      });
+    }
+    postCheckin(opts.node, false);
   }
 }
