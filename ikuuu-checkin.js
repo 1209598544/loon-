@@ -103,6 +103,24 @@ function parseTrafficFromPage(html) {
   // 5. 兜底：「剩余」后面最近的数字+单位
   m = html.match(/剩余[\s\S]{0,100}?(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB)/);
   if (m) return toMB(m[1], m[2]);
+  // 6. 纯文本兜底：去掉 script/style 和所有 HTML 标签后再匹配。
+  //    数字和单位被标签隔开时（比如 12.34 和 GB 在两个 span 里），
+  //    上面的规则在原始 HTML 上匹配不到，去标签后就能找到。
+  var text = html.replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/&nbsp;/gi, " ")
+    .replace(/&amp;/gi, "&")
+    .replace(/\s+/g, " ");
+  // 6a. 剩余流量/未使用流量/可用流量/流量剩余/剩余可用 + 数字+单位
+  m = text.match(/(剩余流量|未使用流量|可用流量|流量剩余|剩余可用)[^0-9]{0,20}?(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB)/);
+  if (m) return toMB(m[2], m[3]);
+  // 6b. 数字+单位 + 剩余
+  m = text.match(/(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB)\s*剩余/);
+  if (m) return toMB(m[1], m[2]);
+  // 6c. Unused_Traffic 在纯文本里
+  m = text.match(/Unused_Traffic[^0-9]{0,20}?(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB)/i);
+  if (m) return toMB(m[1], m[2]);
   return null;
 }
 
