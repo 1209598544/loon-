@@ -1,5 +1,5 @@
 // 油价桌面小组件 - Scriptable 用
-// 数据源: 现价 https://m.wannianli.tianqi.com/jisuanqi/youjia
+// 数据源: 现价 中石化官方今日油价 https://cx.sinopecsales.com/yjkqiantai/core/main
 //        下次调整预测 https://energy.cngold.org/c/2026-11-30/c10911574.html (金投网)
 // 用法:
 //  1. iPhone 装 Scriptable App (App Store 免费)
@@ -14,8 +14,18 @@
 const DEFAULT_PROVINCE = "广东";
 // ============================
 
-const URL = "https://m.wannianli.tianqi.com/jisuanqi/youjia";
+const API_URL = "https://cx.sinopecsales.com/yjkqiantai/data/switchProvince";
 const PREDICT_URL = "https://energy.cngold.org/c/2026-11-30/c10911574.html";
+
+// 省份名 -> 中石化 provinceId (来自官网 cityList)
+const PROVINCE_IDS = {
+  "北京": "11", "天津": "12", "河北": "13", "山西": "14", "内蒙古": "15",
+  "辽宁": "21", "吉林": "22", "黑龙江": "23", "上海": "31", "江苏": "32",
+  "浙江": "33", "安徽": "34", "福建": "35", "江西": "36", "山东": "37",
+  "河南": "41", "湖北": "42", "湖南": "43", "广东": "44", "广西": "45",
+  "海南": "46", "重庆": "50", "四川": "51", "贵州": "52", "云南": "53",
+  "西藏": "54", "陕西": "61", "甘肃": "62", "青海": "63", "宁夏": "64", "新疆": "65"
+};
 
 // 2026 年国内成品油调整时间表 (发改委, 每 10 个工作日一次, 共 25 轮)
 const ADJUST_DATES_2026 = [
@@ -34,33 +44,36 @@ try {
   if (p) province = p.split(/[,，、\s]+/)[0];
 } catch (e) {}
 
-function parsePrices(text, prov) {
-  const plain = text.replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ");
-  const norm = plain.replace(/\s+/g, " ");
-  const esc = prov.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const re = new RegExp(esc + "\\s+(\\d+\\.\\d{2})\\s+(\\d+\\.\\d{2})\\s+(\\d+\\.\\d{2})\\s+(\\d+\\.\\d{2})");
-  const m = norm.match(re);
-  if (!m) return null;
-  return [m[1], m[2], m[3], m[4]];
-}
-
-function parseUpdateTime(text) {
-  const m = text.match(/汽油柴油价格表最新时间[：:]\s*([0-9-]+\s*[0-9:]+)/);
-  if (m) {
-    // 2026-12-02 01:00 -> 12-02 01:00
-    return m[1].replace(/^\d{4}-/, "");
-  }
-  return "";
+// 中石化接口返回 JSON: data.provinceData 里有 GAS_92 / GAS_95 / GAS_98 / CHECHAI_0,
+// 没有 provinceData 时取第一个价区的 areaData; START_DATE 是现价生效日期
+function parseSinopec(obj) {
+  if (!obj || !obj.data) return null;
+  const d = obj.data.provinceData || (obj.data.area && obj.data.area[0] && obj.data.area[0].areaData);
+  if (!d || d.GAS_92 == null) return null;
+  const prices = [
+    Number(d.GAS_92).toFixed(2),
+    Number(d.GAS_95).toFixed(2),
+    Number(d.GAS_98).toFixed(2),
+    Number(d.CHECHAI_0).toFixed(2),
+  ];
+  // 2026-11-26 00:12:00 -> 11-26
+  const updateTime = d.START_DATE ? d.START_DATE.replace(/^\d{4}-/, "").slice(0, 5) : "";
+  return { prices, updateTime };
 }
 
 async function fetchPrices() {
-  const req = new Request(URL);
-  req.headers = { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1" };
+  const req = new Request(API_URL);
+  req.method = "POST";
+  req.headers = {
+    "Content-Type": "application/json",
+    "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+  };
+  req.body = JSON.stringify({ provinceId: PROVINCE_IDS[province] || "44" });
   req.timeoutInterval = 15;
-  const html = await req.loadString();
-  const prices = parsePrices(html, province);
-  if (!prices) throw new Error("parse failed");
-  return { prices, updateTime: parseUpdateTime(html) };
+  const obj = await req.loadJSON();
+  const data = parseSinopec(obj);
+  if (!data) throw new Error("parse failed");
+  return data;
 }
 
 // 下次调整日期: 从 2026 年时间表里找第一个还没到的 (调整在当天 24 时)
