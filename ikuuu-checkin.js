@@ -6,9 +6,12 @@
 //     并按插件开关通知结果和剩余流量
 // 签到接口：POST https://ikuuu.org/user/checkin（SSPanel 通用接口）
 // 剩余流量：签到后从用户中心页面 https://ikuuu.org/user 直接读取最新值
+// 注意：这个站把整页 HTML 用 Base64 包在 originBody 变量里发过来
+// （浏览器里由 JS 解码后 document.write 渲染），直接在原始 HTML 里
+// 是找不到“流量”二字的，必须先解开 Base64 再解析，否则永远读取失败。
 // 流量读不到时，通知里会附带一段调试信息（版本号、页面状态、长度、
-// 是否含“流量”、流量附近的页面纯文本片段），用来定位页面结构问题。
-var VERSION = "2026-12-04-debug";
+// 是否解过码、“流量”在正文/代码里还是没有、附近片段），用来定位页面结构问题。
+var VERSION = "2026-12-04-b64";
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
@@ -84,6 +87,48 @@ function parseTrafficText(text) {
   if (!text) return null;
   var m = String(text).match(/(\d+(?:\.\d+)?)\s*(TB|GB|MB|KB|B)/i);
   return m ? toMB(m[1], m[2]) : null;
+}
+
+// Base64 解码成 UTF-8 字符串（纯手写，不依赖 atob，Loon 里不一定有）
+function b64ToUtf8(b64) {
+  var chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+  var bytes = [];
+  var buf = 0, bits = 0;
+  for (var i = 0; i < b64.length; i++) {
+    var c = b64.charAt(i);
+    if (c === "=") break;
+    var v = chars.indexOf(c);
+    if (v === -1) continue;
+    buf = (buf << 6) | v;
+    bits += 6;
+    if (bits >= 8) { bits -= 8; bytes.push((buf >> bits) & 0xFF); }
+  }
+  var out = "";
+  for (var j = 0; j < bytes.length; j++) {
+    var b = bytes[j];
+    if (b < 0x80) out += String.fromCharCode(b);
+    else if ((b & 0xE0) === 0xC0) out += String.fromCharCode(((b & 0x1F) << 6) | (bytes[++j] & 0x3F));
+    else if ((b & 0xF0) === 0xE0) out += String.fromCharCode(((b & 0x0F) << 12) | ((bytes[++j] & 0x3F) << 6) | (bytes[++j] & 0x3F));
+    else if ((b & 0xF8) === 0xF0) {
+      var cp = ((b & 0x07) << 18) | ((bytes[++j] & 0x3F) << 12) | ((bytes[++j] & 0x3F) << 6) | (bytes[++j] & 0x3F);
+      cp -= 0x10000;
+      out += String.fromCharCode(0xD800 + (cp >> 10), 0xDC00 + (cp & 0x3FF));
+    }
+  }
+  return out;
+}
+
+// 站点把整页包在 originBody 的 Base64 里，先解开再解析；
+// 不是这种包法就原样返回，保证普通页面也不受影响
+function unwrapPage(html) {
+  if (!html) return html;
+  var m = String(html).match(/originBody\s*=\s*"([A-Za-z0-9+/=\s]+)"/);
+  if (!m) return html;
+  try {
+    var decoded = b64ToUtf8(m[1].replace(/\s+/g, ""));
+    if (decoded && decoded.length > 50 && decoded.indexOf("<") !== -1) return decoded;
+  } catch (e) {}
+  return html;
 }
 
 // 从用户中心页面 HTML 里找剩余流量（MB），找不到返回 null
@@ -165,14 +210,16 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           return;
         }
         var status = (response && response.status) ? response.status : "?";
-        var mb = parseTrafficFromPage(data);
-        callback({ mb: mb, debug: mb == null ? buildDebugInfo(status, data) : null });
+        var unwrapped = unwrapPage(data);
+        var decoded = unwrapped !== data;
+        var mb = parseTrafficFromPage(unwrapped);
+        callback({ mb: mb, debug: mb == null ? buildDebugInfo(status, unwrapped, decoded) : null });
       });
     }
 
-    // 流量读不到时的诊断信息：状态码、页面长度、“流量”出现在哪里
-    // （正文/代码里/没有）、附近的页面片段，帮助定位页面结构
-    function buildDebugInfo(status, html) {
+    // 流量读不到时的诊断信息：状态码、页面长度、是否解过 Base64、
+    // “流量”出现在哪里（正文/代码里/没有）、附近的页面片段，帮助定位页面结构
+    function buildDebugInfo(status, html, decoded) {
       var raw = String(html);
       var text = raw.replace(/<script[\s\S]*?<\/script>/gi, " ")
         .replace(/<style[\s\S]*?<\/style>/gi, " ")
@@ -197,7 +244,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
         }
       }
       var info = "调试 v" + VERSION + " 状态" + status + " 长度" + raw.length
-        + " 含流量" + where + " 片段：" + snippet;
+        + " 解码" + (decoded ? "是" : "否") + " 含流量" + where + " 片段：" + snippet;
       return info.substring(0, 600);
     }
 
