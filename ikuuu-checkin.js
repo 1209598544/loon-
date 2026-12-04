@@ -6,6 +6,9 @@
 //     并按插件开关通知结果和剩余流量
 // 签到接口：POST https://ikuuu.org/user/checkin（SSPanel 通用接口）
 // 剩余流量：签到后从用户中心页面 https://ikuuu.org/user 直接读取最新值
+// 流量读不到时，通知里会附带一段调试信息（版本号、页面状态、长度、
+// 是否含“流量”、流量附近的页面纯文本片段），用来定位页面结构问题。
+var VERSION = "2026-12-04-debug";
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
@@ -152,13 +155,50 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8"
     };
 
-    // 读一次用户中心页面，返回剩余流量（MB），失败返回 null；固定走 DIRECT
+    // 读一次用户中心页面，返回 {mb, debug}：mb 是剩余流量（MB），
+    // 读不到时 debug 带一段页面诊断信息，成功时 debug 为 null；固定走 DIRECT
     function fetchTraffic(callback) {
       var reqOpts = { url: USER_URL, headers: baseHeaders, node: "DIRECT" };
       $httpClient.get(reqOpts, function (error, response, data) {
-        if (error || !data) { callback(null); return; }
-        callback(parseTrafficFromPage(data));
+        if (error || !data) {
+          callback({ mb: null, debug: "调试 v" + VERSION + " 页面请求失败" + (error ? "（" + error + "）" : "") });
+          return;
+        }
+        var status = (response && response.status) ? response.status : "?";
+        var mb = parseTrafficFromPage(data);
+        callback({ mb: mb, debug: mb == null ? buildDebugInfo(status, data) : null });
       });
+    }
+
+    // 流量读不到时的诊断信息：状态码、页面长度、“流量”出现在哪里
+    // （正文/代码里/没有）、附近的页面片段，帮助定位页面结构
+    function buildDebugInfo(status, html) {
+      var raw = String(html);
+      var text = raw.replace(/<script[\s\S]*?<\/script>/gi, " ")
+        .replace(/<style[\s\S]*?<\/style>/gi, " ")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/&nbsp;/gi, " ")
+        .replace(/&amp;/gi, "&")
+        .replace(/\s+/g, " ")
+        .replace(/^\s+|\s+$/g, "");
+      var idx = text.indexOf("流量");
+      var where, snippet;
+      if (idx !== -1) {
+        where = "正文";
+        snippet = text.substring(Math.max(0, idx - 120), idx + 180);
+      } else {
+        var ridx = raw.indexOf("流量");
+        if (ridx !== -1) {
+          where = "代码";
+          snippet = raw.substring(Math.max(0, ridx - 120), ridx + 180).replace(/\s+/g, " ");
+        } else {
+          where = "无";
+          snippet = text.substring(0, 200) || raw.substring(0, 200).replace(/\s+/g, " ");
+        }
+      }
+      var info = "调试 v" + VERSION + " 状态" + status + " 长度" + raw.length
+        + " 含流量" + where + " 片段：" + snippet;
+      return info.substring(0, 600);
     }
 
     // 签到完成后，根据开关决定通知内容
@@ -166,7 +206,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       var isSuccess = result && result.ret === 1;
       var alreadyDone = !isSuccess && msg && (msg.indexOf("已经") !== -1 || msg.indexOf("重复") !== -1);
 
-      function notify(remainingMB) {
+      function notify(remainingMB, debug) {
         if (isSuccess || alreadyDone) {
           if (!opts.notify_result) { $done(); return; }
           var title = alreadyDone ? "ikuuu 签到" : "ikuuu 签到成功";
@@ -174,7 +214,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           var content = msg;
           if (opts.notify_traffic) {
             if (remainingMB != null) content += "\n剩余流量：" + formatMB(remainingMB);
-            else content += "\n剩余流量：读取失败";
+            else content += "\n剩余流量：读取失败" + (debug ? "\n" + debug : "");
           }
           $notification.post(title, subtitle, content);
         } else {
@@ -185,8 +225,8 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       }
 
       // 不通知流量就不多请求页面；否则签到后直接读页面拿最新剩余流量
-      if (!opts.notify_traffic) { notify(null); return; }
-      fetchTraffic(function (afterMB) { notify(afterMB); });
+      if (!opts.notify_traffic) { notify(null, null); return; }
+      fetchTraffic(function (res) { notify(res.mb, res.debug); });
     }
 
     // 签到请求：固定走 DIRECT
