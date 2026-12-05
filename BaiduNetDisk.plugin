@@ -1,0 +1,13 @@
+#!name=百度网盘
+#!desc=百度网盘去广告 + 会员权益 + 倍速播放。脚本全部自托管于本仓库（ddgksf2013 的去广告/倍速脚本、chxm1023 的会员权益脚本），不受原作者删库影响。
+#!author=ddgksf2013, chxm1023
+#!homepage=https://ddgksf2013.top
+
+[Script]
+http-response ^(?:https?:\/\/afd\.baidu\.com\/afd\/entry|https:\/\/pan\.baidu\.com\/(?:feed\/cardinfos|rest\/.*\/membership\/user\?method=gamecenter)) script-path=https://raw.githubusercontent.com/1209598544/loon-/main/bdpan.ads.js, requires-body=true, timeout=30, tag=[百度网盘]移除广告
+http-response ^https?:\/\/pan\.baidu\.com\/(act\/.+\/(activityentry|bchannel|cardwelfare|skin)|rest\/.+\/(membership\/user|pcs\/adv)|feed\/cardinfos|api\/(user\/getinfo|quota|loginstatus|account\/getprivilege)|buy\/ad\/conf|wap\/vip|coins\/taskcenter\/homensr) script-path=https://raw.githubusercontent.com/1209598544/loon-/main/bdcloud.js, requires-body=true, timeout=30, tag=[百度网盘]会员权益@chxm1023
+http-request ^https:\/\/pan\.baidu\.com\/api\/streaming\?app_id=\d+&type=M3U8_HQ_1080 script-path=https://raw.githubusercontent.com/1209598544/loon-/main/bdpan.unlock.js, timeout=30, tag=[百度网盘]倍速播放@ddgksf2013
+http-response ^https:\/\/pan\.baidu\.com\/rest\/.*\/membership\/user script-path=https://raw.githubusercontent.com/1209598544/loon-/main/bdpan.unlock.js, requires-body=true, timeout=30, tag=[百度网盘]倍速播放@ddgksf2013
+
+[MitM]
+hostname=afd.baidu.com, pan.baidu.com
