@@ -1,7 +1,8 @@
 // 乐蛙每日自动签到脚本（Loon 用）
 // 两种运行模式共用一个文件：
 //  1. http-response 模式：打开乐蛙页面时抓取登录 Cookie，
-//     只有插件里的“手动抓取 Cookie”开关打开时才抓，平时关着就什么都不做
+//     只有插件里的“手动抓取 Cookie”开关打开时才抓，平时关着就什么都不做；
+//     开关打开时每次抓取都会通知结果（成功/没登录），方便确认有没有抓到
 //  2. cron 模式：每天定时用之前保存的 Cookie 请求签到接口，
 //     并按插件开关通知结果和爆米花余额
 // 签到接口：POST https://fp.taotu.ink/api/auth/sign-in
@@ -14,6 +15,7 @@
 // 签到固定走 DIRECT 直连，不再提供节点选择。
 
 var COOKIE_KEY = "lewah_cookie";
+var NOTIFY_AT_KEY = "lewah_capture_notify_at";
 var SIGNIN_URL = "https://fp.taotu.ink/api/auth/sign-in";
 var HOME_URL = "https://fp.taotu.ink/home";
 var UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
@@ -58,21 +60,32 @@ function getOptions() {
   return opts;
 }
 
+// 抓 Cookie 的通知去重：打开一次页面可能触发多次，10 秒内只通知一次
+function shouldNotifyCapture() {
+  var now = Date.now();
+  var last = parseInt($persistentStore.read(NOTIFY_AT_KEY) || "0", 10);
+  if (now - last < 10000) return false;
+  $persistentStore.write(String(now), NOTIFY_AT_KEY);
+  return true;
+}
+
 // ---------- http-response 模式：手动抓 Cookie ----------
 // 只有“手动抓取 Cookie”开关打开时才抓，平时关着就什么都不做，直接放行。
-// 插件把本脚本挂在 /api/auth/me 的响应上：只有登录状态有效（HTTP 200）时才保存，
-// 避免把过期或未登录的 Cookie 存下来覆盖掉好的；Cookie 没变化时不重复通知。
+// 插件把本脚本挂在 /api/auth/me 的响应上：登录状态有效（HTTP 200）才保存 Cookie，
+// 避免把过期或未登录的 Cookie 存下来覆盖掉好的；没登录时也会通知说明，
+// 不会悄无声息没反应。
 var opts = getOptions();
 if (typeof $request !== "undefined" && $request && $request.headers) {
   if (opts.capture_cookie) {
     var status = (typeof $response !== "undefined" && $response && $response.status) ? $response.status : 0;
     var cookie = $request.headers["Cookie"] || $request.headers["cookie"] || "";
     if (cookie && status === 200) {
-      var old = $persistentStore.read(COOKIE_KEY);
-      if (cookie !== old) {
-        $persistentStore.write(cookie, COOKIE_KEY);
+      $persistentStore.write(cookie, COOKIE_KEY);
+      if (shouldNotifyCapture()) {
         $notification.post("乐蛙签到", "Cookie 获取成功", "已保存登录状态，每天 8:05 自动签到领爆米花，记得把手动抓取 Cookie 开关关掉。");
       }
+    } else if (shouldNotifyCapture()) {
+      $notification.post("乐蛙签到", "Cookie 抓取失败", "还没登录或登录已过期，请先在浏览器里登录乐蛙，再打开一次页面抓取。");
     }
   }
   $done({});
