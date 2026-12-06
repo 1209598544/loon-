@@ -1,17 +1,16 @@
 #!name=乐蛙每日签到
-#!desc=每天 8:05 自动签到乐蛙私人影库（fp.taotu.ink）领爆米花。点进插件有三个开关：通知签到结果、通知爆米花余额（签到后直接拿最新余额和连签天数）、通知 Cookie 获取成功；指定节点可以下拉选走节点选择还是直连，默认走节点选择。先用浏览器登录 fp.taotu.ink 抓取一次 Cookie，之后每天定时签到并通知。
+#!desc=每天 8:05 自动签到乐蛙私人影库（fp.taotu.ink）领爆米花。点进插件有三个开关：通知签到结果、通知爆米花余额（签到后直接拿最新余额和连签天数）、手动抓取 Cookie（默认关，需要重新抓 Cookie 时打开，打开后打开一次 fp.taotu.ink 就能抓到，抓到后记得关掉）。签到固定走直连，直接用之前保存的 Cookie。
 #!icon=https://fp.taotu.ink/logo.png
 #!author=Muse
 
 [Argument]
 notify_result = switch,true,type=boolean,tag=通知签到结果,desc=签到后推送结果通知，关掉就不提示
 notify_balance = switch,true,type=boolean,tag=通知爆米花余额,desc=通知里附带爆米花余额和连签天数（签到后直接拿最新值）
-notify_cookie = switch,true,type=boolean,tag=通知 Cookie 获取成功,desc=打开乐蛙抓到 Cookie 后是否推送通知，关掉就静默保存
-node = select,"节点选择","DIRECT",type=string,tag=指定节点,desc=点一下选走节点选择还是直连
+capture_cookie = switch,false,type=boolean,tag=手动抓取 Cookie,desc=需要重新抓 Cookie 时才打开，打开后打开一次 fp.taotu.ink 就能抓到，抓到后记得关掉
 
 [Script]
-http-response ^https:\/\/fp\.taotu\.ink\/api\/auth\/me script-path=https://raw.githubusercontent.com/1209598544/loon-/main/lewah-checkin.js, requires-body=false, timeout=30, tag=乐蛙 Cookie 获取, argument=[{notify_cookie}]
-cron "5 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/lewah-checkin.js, timeout=60, tag=乐蛙每日签到, argument=[{notify_result},{notify_balance},{node}]
+http-response ^https:\/\/fp\.taotu\.ink\/api\/auth\/me script-path=https://raw.githubusercontent.com/1209598544/loon-/main/lewah-checkin.js, requires-body=false, timeout=30, tag=乐蛙 Cookie 获取, argument=[{capture_cookie}]
+cron "5 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/lewah-checkin.js, timeout=60, tag=乐蛙每日签到, argument=[{notify_result},{notify_balance}]
 
 [MITM]
 hostname = fp.taotu.ink
