@@ -4,43 +4,50 @@
 //     只有插件里的“手动抓取 Cookie”开关打开时才抓，平时关着就什么都不做；
 //     开关打开时每次抓取都会通知结果（成功/没登录），方便确认有没有抓到
 //  2. cron 模式：每天定时用之前保存的 Cookie 请求签到接口，
-//     并按插件开关通知结果和爆米花余额
+//     并按插件开关通知结果、爆米花余额和会员剩余天数
 // 签到接口：POST https://fp.taotu.ink/api/auth/sign-in
 // 爆米花余额和连签天数：签到接口返回里直接带最新值（popcorn / streak）
+// 会员剩余天数：签到后读账号信息 https://fp.taotu.ink/api/auth/me，
+//     用 user.membershipExpiry（到期时间）算剩余天数，算法和网页上一致
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
-//  notify_result  是否通知签到结果（默认开）
-//  notify_balance 是否在通知里附带爆米花余额和连签天数（默认开）
-//  capture_cookie 是否手动抓取 Cookie（默认关，需要时打开，抓到后关掉）
+//  notify_result     是否通知签到结果（默认开）
+//  notify_balance    是否在通知里附带爆米花余额和连签天数（默认开）
+//  notify_membership 是否在通知里附带会员剩余天数（默认开）
+//  capture_cookie    是否手动抓取 Cookie（默认关，需要时打开，抓到后关掉）
 // 签到固定走 DIRECT 直连，不再提供节点选择。
 
 var COOKIE_KEY = "lewah_cookie";
 var NOTIFY_AT_KEY = "lewah_capture_notify_at";
 var SIGNIN_URL = "https://fp.taotu.ink/api/auth/sign-in";
+var ME_URL = "https://fp.taotu.ink/api/auth/me";
 var HOME_URL = "https://fp.taotu.ink/home";
 var UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
 // ---------- 开关解析 ----------
 function getOptions() {
-  var opts = { notify_result: true, notify_balance: true, capture_cookie: false };
+  var opts = { notify_result: true, notify_balance: true, notify_membership: true, capture_cookie: false };
   try {
     var arg = (typeof $argument !== "undefined") ? $argument : null;
     if (arg && typeof arg === "object") {
-      // 插件参数列表：{notify_result: true, notify_balance: true, capture_cookie: false}
+      // 插件参数列表：{notify_result: true, notify_balance: true, notify_membership: true, capture_cookie: false}
       if (typeof arg.notify_result === "boolean") opts.notify_result = arg.notify_result;
       if (typeof arg.notify_balance === "boolean") opts.notify_balance = arg.notify_balance;
+      if (typeof arg.notify_membership === "boolean") opts.notify_membership = arg.notify_membership;
       if (typeof arg.capture_cookie === "boolean") opts.capture_cookie = arg.capture_cookie;
       // 兼容字符串形式的 "true"/"false"
       if (typeof arg.notify_result === "string") opts.notify_result = arg.notify_result !== "false";
       if (typeof arg.notify_balance === "string") opts.notify_balance = arg.notify_balance !== "false";
+      if (typeof arg.notify_membership === "string") opts.notify_membership = arg.notify_membership !== "false";
       if (typeof arg.capture_cookie === "string") opts.capture_cookie = arg.capture_cookie !== "false";
     } else if (typeof arg === "string" && arg) {
-      // 兼容字符串参数："notify_result=true&notify_balance=true&capture_cookie=false" 或 JSON
+      // 兼容字符串参数："notify_result=true&notify_balance=true&notify_membership=true&capture_cookie=false" 或 JSON
       try {
         var obj = JSON.parse(arg);
         if (obj && typeof obj === "object") {
           if (typeof obj.notify_result === "boolean") opts.notify_result = obj.notify_result;
           if (typeof obj.notify_balance === "boolean") opts.notify_balance = obj.notify_balance;
+          if (typeof obj.notify_membership === "boolean") opts.notify_membership = obj.notify_membership;
           if (typeof obj.capture_cookie === "boolean") opts.capture_cookie = obj.capture_cookie;
         }
       } catch (e) {
@@ -51,6 +58,7 @@ function getOptions() {
             var v = kv[1] === "true" || kv[1] === "1";
             if (kv[0] === "notify_result") opts.notify_result = v;
             if (kv[0] === "notify_balance") opts.notify_balance = v;
+            if (kv[0] === "notify_membership") opts.notify_membership = v;
             if (kv[0] === "capture_cookie") opts.capture_cookie = v;
           }
         }
@@ -97,13 +105,65 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
     $notification.post("乐蛙签到", "签到失败", "没有找到登录 Cookie，请打开插件里的手动抓取 Cookie 开关，再打开一次 fp.taotu.ink 抓取。");
     $done();
   } else {
+    var baseHeaders = {
+      "Cookie": savedCookie,
+      "User-Agent": UA,
+      "Accept": "application/json",
+      "Referer": HOME_URL
+    };
+
+    // 读一次账号信息，返回会员剩余天数那一行文字，读不到返回 null；固定走 DIRECT
+    function fetchMembership(callback) {
+      var reqOpts = { url: ME_URL, headers: baseHeaders, node: "DIRECT" };
+      $httpClient.get(reqOpts, function (error, response, data) {
+        if (error || !data) { callback(null); return; }
+        try {
+          var user = JSON.parse(data).user;
+          if (!user) { callback(null); return; }
+          if (!user.membershipExpiry) {
+            callback(user.isWhitelist ? "会员：白名单，无到期时间" : null);
+            return;
+          }
+          var expiry = new Date(user.membershipExpiry);
+          if (isNaN(expiry.getTime())) { callback(null); return; }
+          // 剩余天数算法和网页上一致：向上取整，最小 0
+          var days = Math.max(0, Math.ceil((expiry.getTime() - Date.now()) / 86400000));
+          var tier = user.membershipTier === "yearly" ? "年卡"
+            : user.membershipTier === "quarterly" ? "季卡"
+            : user.membershipTier === "monthly" ? "月卡" : "";
+          var dateText = expiry.getFullYear() + "-" +
+            ("0" + (expiry.getMonth() + 1)).slice(-2) + "-" +
+            ("0" + expiry.getDate()).slice(-2);
+          if (days > 0) {
+            callback("会员剩余：" + days + " 天（" + (tier ? tier + "，" : "") + "到期 " + dateText + "）");
+          } else {
+            callback("会员已过期（到期 " + dateText + "）");
+          }
+        } catch (e) {
+          callback(null);
+        }
+      });
+    }
+
     // 签到完成后，根据开关决定通知内容
     function finishCheckin(result, msg) {
       var isSuccess = !!(result && result.success);
       var alreadyDone = !isSuccess && msg && msg.indexOf("已签到") !== -1;
 
-      if (isSuccess || alreadyDone) {
-        if (!opts.notify_result) { $done(); return; }
+      if (!(isSuccess || alreadyDone)) {
+        // 失败始终通知一次，不然插件坏了都不知道
+        if (result && result.disabled) {
+          $notification.post("乐蛙签到", "签到未成功", msg || "签到功能已被管理员关闭。");
+        } else {
+          $notification.post("乐蛙签到", "签到未成功", msg + "（Cookie 可能过期了，请打开手动抓取 Cookie 开关重新抓取一次）");
+        }
+        $done();
+        return;
+      }
+
+      if (!opts.notify_result) { $done(); return; }
+
+      function notify(membershipLine) {
         var title = alreadyDone ? "乐蛙签到" : "乐蛙签到成功";
         var subtitle = alreadyDone ? "今日已签到" : "";
         var content = msg;
@@ -112,14 +172,16 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           else content += "\n爆米花余额：读取失败";
           if (typeof result.streak === "number") content += "\n已连签 " + result.streak + " 天";
         }
+        if (opts.notify_membership) {
+          content += "\n" + (membershipLine || "会员剩余天数：读取失败");
+        }
         $notification.post(title, subtitle, content);
-      } else if (result && result.disabled) {
-        // 失败始终通知一次，不然插件坏了都不知道
-        $notification.post("乐蛙签到", "签到未成功", msg || "签到功能已被管理员关闭。");
-      } else {
-        $notification.post("乐蛙签到", "签到未成功", msg + "（Cookie 可能过期了，请打开手动抓取 Cookie 开关重新抓取一次）");
+        $done();
       }
-      $done();
+
+      // 不通知会员天数就不多请求账号信息；否则签到后直接读最新到期时间
+      if (!opts.notify_membership) { notify(null); return; }
+      fetchMembership(notify);
     }
 
     // 签到请求：固定走 DIRECT
