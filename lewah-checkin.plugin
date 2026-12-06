@@ -1,0 +1,16 @@
+#!name=乐蛙每日签到
+#!desc=每天 8:05 自动签到乐蛙私人影库（fp.taotu.ink）领爆米花。先用浏览器登录一次抓取 Cookie，之后每天定时签到，通知结果、爆米花余额和连签天数。点进插件有开关：通知签到结果、通知 Cookie 获取成功；指定节点可下拉选节点选择或直连，默认走节点选择。
+#!icon=https://fp.taotu.ink/logo.png
+#!author=Muse
+
+[Argument]
+notify_result = switch,true,type=boolean,tag=通知签到结果,desc=签到后推送结果通知，关掉就不提示
+notify_cookie = switch,true,type=boolean,tag=通知 Cookie 获取成功,desc=登录乐蛙抓到 Cookie 后是否推送通知，只在 Cookie 变化时通知
+node = select,"节点选择","DIRECT",type=string,tag=指定节点,desc=点一下选走节点选择还是直连
+
+[Script]
+http-response ^https:\/\/fp\.taotu\.ink\/api\/auth\/me script-path=https://raw.githubusercontent.com/1209598544/loon-/main/lewah-checkin.js, requires-body=false, timeout=30, tag=乐蛙 Cookie 获取, argument=[{notify_cookie}]
+cron "5 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/lewah-checkin.js, timeout=60, tag=乐蛙每日签到, argument=[{notify_result},{node}]
+
+[MITM]
+hostname = fp.taotu.ink
