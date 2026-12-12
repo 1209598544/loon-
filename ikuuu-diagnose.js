@@ -14,7 +14,7 @@ function run(i) {
     return;
   }
   var t = tests[i];
-  var opts = { url: t.url, timeout: 10, headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15" } };
+  var opts = { url: t.url, timeout: 15000, headers: { "User-Agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15" } };
   if (t.node) opts.node = t.node;
   var start = Date.now();
   $httpClient.get(opts, function (error, response, data) {

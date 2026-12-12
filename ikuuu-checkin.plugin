@@ -11,7 +11,7 @@ node = select,"节点选择","DIRECT",type=string,tag=签到走哪条路,desc=�
 
 [Script]
 http-request ^https:\/\/ikuuu\.org\/user script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js, requires-body=false, timeout=30, tag=ikuuu Cookie 获取, argument=[{capture_cookie}]
-cron "0 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js?v=20261212b, timeout=300, tag=ikuuu 每日签到, argument=[{notify_result},{notify_traffic},{node}]
+cron "0 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js?v=20261212c, timeout=300, tag=ikuuu 每日签到, argument=[{notify_result},{notify_traffic},{node}]
 
 [MITM]
 hostname = ikuuu.org
