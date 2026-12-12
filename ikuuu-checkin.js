@@ -11,13 +11,13 @@
 // 是找不到“流量”二字的，必须先解开 Base64 再解析，否则永远读取失败。
 // 流量读不到时，通知里会附带一段调试信息（版本号、页面状态、长度、
 // 是否解过码、“流量”在正文/代码里还是没有、附近片段），用来定位页面结构问题。
-var VERSION = "2026-12-04-b64";
+var VERSION = "2026-12-12-retry";
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
 //  notify_traffic 是否在通知里附带剩余流量（默认开）
 //  capture_cookie 是否手动抓取 Cookie（默认关，需要时打开，抓到后关掉）
-// 签到固定走 DIRECT 直连，不再提供节点选择。
+// 签到不强制直连，跟随 Loon 规则走。
 
 var COOKIE_KEY = "ikuuu_cookie";
 var CHECKIN_URL = "https://ikuuu.org/user/checkin";
@@ -201,9 +201,9 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
     };
 
     // 读一次用户中心页面，返回 {mb, debug}：mb 是剩余流量（MB），
-    // 读不到时 debug 带一段页面诊断信息，成功时 debug 为 null；固定走 DIRECT
+    // 读不到时 debug 带一段页面诊断信息，成功时 debug 为 null；跟随 Loon 规则走
     function fetchTraffic(callback) {
-      var reqOpts = { url: USER_URL, headers: baseHeaders, node: "DIRECT" };
+      var reqOpts = { url: USER_URL, headers: baseHeaders, timeout: 20 };
       $httpClient.get(reqOpts, function (error, response, data) {
         if (error || !data) {
           callback({ mb: null, debug: "调试 v" + VERSION + " 页面请求失败" + (error ? "（" + error + "）" : "") });
@@ -276,8 +276,12 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       fetchTraffic(function (res) { notify(res.mb, res.debug); });
     }
 
-    // 签到请求：固定走 DIRECT
-    function postCheckin() {
+    // 签到请求：跟随 Loon 规则走，不强制直连（电信 5G 直连 ikuuu.org 会超时）。
+    // 早上 8:00 手机刚被定时任务唤醒时网络
+    // 经常还没准备好，单次请求容易超时/被拒绝，所以失败后间隔重试，
+    // 最多试 5 次；手动运行时网络是通的，通常第一次就成功，不受影响。
+    function postCheckin(attempt) {
+      attempt = attempt || 1;
       var postOpts = {
         url: CHECKIN_URL,
         headers: {
@@ -289,11 +293,16 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           "Origin": "https://ikuuu.org"
         },
         body: "",
-        node: "DIRECT"
+        timeout: 20
       };
       $httpClient.post(postOpts, function (error, response, data) {
         if (error) {
-          $notification.post("ikuuu 签到", "签到失败", "网络请求出错：" + error);
+          if (attempt < 5) {
+            var delay = [5, 10, 20, 30][attempt - 1] * 1000;
+            setTimeout(function () { postCheckin(attempt + 1); }, delay);
+            return;
+          }
+          $notification.post("ikuuu 签到", "签到失败", "重试 5 次仍网络请求出错：" + error);
           $done();
           return;
         }
