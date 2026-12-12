@@ -19,7 +19,7 @@ function run(i) {
   var start = Date.now();
   $httpClient.get(opts, function (error, response, data) {
     var ms = Date.now() - start;
-    if (error) results.push(t.name + ": 失败 " + ms + "ms " + String(error).substring(0, 80));
+    if (error) results.push(t.name + ": 失败 " + ms + "ms");
     else results.push(t.name + ": OK 状态" + (response ? response.status : "?") + " " + ms + "ms");
     run(i + 1);
   });
