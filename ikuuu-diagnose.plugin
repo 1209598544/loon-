@@ -1,0 +1,6 @@
+#!name=ikuuu 连通性诊断
+#!desc=手动运行一次，依次测试直连/节点选择/跟随规则访问 ikuuu.org 的结果，弹通知告诉你哪条路通。测完可以删掉。
+#!author=Muse
+
+[Script]
+cron "0 0 1 1 *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-diagnose.js, timeout=120, tag=ikuuu 连通性诊断
