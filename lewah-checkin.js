@@ -114,7 +114,8 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
 
     // 读一次账号信息，返回会员剩余天数那一行文字，读不到返回 null；固定走 DIRECT
     function fetchMembership(callback) {
-      var reqOpts = { url: ME_URL, headers: baseHeaders, node: "DIRECT" };
+      // timeout 单位是毫秒：不写默认只有 5000（5 秒），站点响应慢就会误报失败
+      var reqOpts = { url: ME_URL, headers: baseHeaders, node: "DIRECT", timeout: 20000 };
       $httpClient.get(reqOpts, function (error, response, data) {
         if (error || !data) { callback(null); return; }
         try {
@@ -184,8 +185,11 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       fetchMembership(notify);
     }
 
-    // 签到请求：固定走 DIRECT
-    function postCheckin() {
+    // 签到请求：固定走 DIRECT。早上 8:05 手机刚被定时任务唤醒时网络
+    // 经常还没准备好，单次请求容易超时，所以网络失败后间隔重试，
+    // 最多试 5 次；timeout 单位是毫秒，写 20000 = 20 秒（不写默认只有 5 秒）。
+    function postCheckin(attempt) {
+      attempt = attempt || 1;
       var postOpts = {
         url: SIGNIN_URL,
         headers: {
@@ -196,11 +200,17 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           "Origin": "https://fp.taotu.ink"
         },
         body: "",
-        node: "DIRECT"
+        node: "DIRECT",
+        timeout: 20000
       };
       $httpClient.post(postOpts, function (error, response, data) {
         if (error) {
-          $notification.post("乐蛙签到", "签到失败", "网络请求出错：" + error);
+          if (attempt < 5) {
+            var delay = [5, 10, 20, 30][attempt - 1] * 1000;
+            setTimeout(function () { postCheckin(attempt + 1); }, delay);
+            return;
+          }
+          $notification.post("乐蛙签到", "签到失败", "重试 5 次仍网络请求出错：" + error);
           $done();
           return;
         }
