@@ -1,5 +1,5 @@
 #!name=ikuuu 每日签到
-#!desc=每天 8:00 自动签到 ikuuu.org。点进插件有三个开关：通知签到结果、通知剩余流量（签到后直接读页面拿最新剩余流量）、手动抓取 Cookie（默认关，需要重新抓 Cookie 时打开，打开后打开一次 ikuuu.org 就能抓到，抓到后记得关掉）。签到跟随 Loon 规则走（不强制直连），直接用之前保存的 Cookie。
+#!desc=每天 8:00 自动签到 ikuuu.org。点进插件有三个开关：通知签到结果、通知剩余流量（签到后直接读页面拿最新剩余流量）、手动抓取 Cookie（默认关，需要重新抓 Cookie 时打开，打开后打开一次 ikuuu.org 就能抓到，抓到后记得关掉）。签到默认走节点选择，直接用之前保存的 Cookie。
 #!icon=https://raw.githubusercontent.com/1209598544/loon-/main/image.png
 #!author=Muse
 
@@ -7,10 +7,11 @@
 notify_result = switch,true,type=boolean,tag=通知签到结果,desc=签到后推送结果通知，关掉就不提示
 notify_traffic = switch,true,type=boolean,tag=通知剩余流量,desc=通知里附带剩余流量（签到后直接读页面）
 capture_cookie = switch,false,type=boolean,tag=手动抓取 Cookie,desc=需要重新抓 Cookie 时才打开，打开后打开一次 ikuuu.org 就能抓到，抓到后记得关掉
+node = select,"节点选择","DIRECT",type=string,tag=签到走哪条路,desc=默认走节点选择（直连 ikuuu.org 容易超时），点一下可切换
 
 [Script]
 http-request ^https:\/\/ikuuu\.org\/user script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js, requires-body=false, timeout=30, tag=ikuuu Cookie 获取, argument=[{capture_cookie}]
-cron "0 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js?v=20261212, timeout=300, tag=ikuuu 每日签到, argument=[{notify_result},{notify_traffic}]
+cron "0 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin.js?v=20261212b, timeout=300, tag=ikuuu 每日签到, argument=[{notify_result},{notify_traffic},{node}]
 
 [MITM]
 hostname = ikuuu.org
