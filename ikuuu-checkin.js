@@ -11,7 +11,7 @@
 // 是找不到“流量”二字的，必须先解开 Base64 再解析，否则永远读取失败。
 // 流量读不到时，通知里会附带一段调试信息（版本号、页面状态、长度、
 // 是否解过码、“流量”在正文/代码里还是没有、附近片段），用来定位页面结构问题。
-var VERSION = "2026-12-12-timeout";
+var VERSION = "2026-12-16-route-fallback";
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
@@ -204,8 +204,9 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
 
     // 读一次用户中心页面，返回 {mb, debug}：mb 是剩余流量（MB），
     // 读不到时 debug 带一段页面诊断信息，成功时 debug 为 null；跟随 Loon 规则走
+    var usedRoute = opts.node;
     function fetchTraffic(callback) {
-      var reqOpts = { url: USER_URL, headers: baseHeaders, node: opts.node, timeout: 20000 };
+      var reqOpts = { url: USER_URL, headers: baseHeaders, node: usedRoute, timeout: 20000 };
       $httpClient.get(reqOpts, function (error, response, data) {
         if (error || !data) {
           callback({ mb: null, debug: "调试 v" + VERSION + " 页面请求失败" + (error ? "（" + error + "）" : "") });
@@ -282,8 +283,13 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
     // 早上 8:00 手机刚被定时任务唤醒时网络
     // 经常还没准备好，单次请求容易超时/被拒绝，所以失败后间隔重试，
     // 最多试 5 次；手动运行时网络是通的，通常第一次就成功，不受影响。
+    // 2026-12-16: 节点那条路出现 SSL 握手失败、重试同一条路没用，
+    // 改为两条路轮流试：选中的路 -> 另一条路 -> 选中的路 -> 另一条路 -> 选中的路
+    var altRoute = opts.node === "DIRECT" ? "节点选择" : "DIRECT";
+    function routeFor(attempt) { return attempt % 2 === 1 ? opts.node : altRoute; }
     function postCheckin(attempt) {
       attempt = attempt || 1;
+      usedRoute = routeFor(attempt);
       var postOpts = {
         url: CHECKIN_URL,
         headers: {
@@ -295,17 +301,17 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           "Origin": "https://ikuuu.org"
         },
         body: "",
-        node: opts.node,
+        node: usedRoute,
         timeout: 20000
       };
       $httpClient.post(postOpts, function (error, response, data) {
         if (error) {
           if (attempt < 5) {
-            var delay = [5, 10, 20, 30][attempt - 1] * 1000;
+            var delay = [3, 5, 10, 15][attempt - 1] * 1000;
             setTimeout(function () { postCheckin(attempt + 1); }, delay);
             return;
           }
-          $notification.post("ikuuu 签到", "签到失败", "重试 5 次仍网络请求出错：" + error);
+          $notification.post("ikuuu 签到", "签到失败", "两条路轮流重试 5 次仍网络请求出错：" + error);
           $done();
           return;
         }
