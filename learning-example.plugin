@@ -1,0 +1,31 @@
+#!name=学习示例·结构全家桶
+#!desc=干净的 Loon 插件结构示例：参数开关、定时任务、请求脚本、响应脚本、Rewrite、MITM 全都有。只对 example.com 生效，不改任何真实网站。脚本托管在自己的 GitHub 仓库，可直接导入。
+#!author=傻蛋
+
+# ── 参数区 ──────────────────────────────────────────────
+# switch = 开关，select = 下拉选择，input = 输入框
+# tag 是插件页面里显示的名字，desc 是小字说明
+[Argument]
+notify_on = switch,true,type=boolean,tag=定时通知,desc=每天 9 点弹一条学习打卡通知
+route = select,"DIRECT","节点选择",type=string,tag=请求走哪条路,desc=示例请求用哪条路线，点一下切换
+greeting = input,"你好",type=string,tag=通知里的话,desc=定时通知开头会带上这句话
+
+# ── 脚本区 ──────────────────────────────────────────────
+# 三种触发方式各一行，argument=[{参数名}] 把上面的参数传给脚本
+# timeout 单位是秒
+[Script]
+cron "0 9 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/learning-example.js, timeout=30, tag=学习打卡, argument=[{notify_on},{greeting}]
+http-request ^https:\/\/example\.com\/ script-path=https://raw.githubusercontent.com/1209598544/loon-/main/learning-example.js, requires-body=false, timeout=10, tag=请求示例, argument=[{route}]
+http-response ^https:\/\/example\.com\/ script-path=https://raw.githubusercontent.com/1209598544/loon-/main/learning-example.js, requires-body=true, timeout=10, tag=响应示例
+
+# ── Rewrite 区 ──────────────────────────────────────────
+# 不用写脚本的简单规则：匹配到 example.com/ads/ 开头的请求直接拒绝
+# 常见动作还有 reject-img（返回空图）、302 重定向等
+[Rewrite]
+^https:\/\/example\.com\/ads\/ reject
+
+# ── MITM 区 ─────────────────────────────────────────────
+# 只有列在这里的域名，https 请求/响应脚本和 Rewrite 才能看到内容
+# 原则：只写需要的域名，不要写 *
+[MITM]
+hostname = example.com
