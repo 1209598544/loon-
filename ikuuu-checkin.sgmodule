@@ -1,0 +1,12 @@
+#!name=ikuuu 每日签到
+#!desc=每天 8:00 自动签到 ikuuu.org，通知结果和剩余流量。首次使用：把模块参数 capture_cookie 改成 true，打开一次 ikuuu.org/user 抓 Cookie，抓到后改回 false。签到先走节点选择，失败自动换直连重试。
+#!author=Muse
+#!arguments=capture_cookie:false
+#!arguments-desc=capture_cookie：需要重新抓 Cookie 时改成 true，打开一次 ikuuu.org/user，抓到后改回 false。
+
+[Script]
+ikuuu-cookie = type=http-request, pattern=^https://ikuuu\.org/user, script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin-surge.js, requires-body=false, timeout=30, argument=capture_cookie={{{capture_cookie}}}
+ikuuu-checkin = type=cron, cronexp="0 8 * * *", script-path=https://raw.githubusercontent.com/1209598544/loon-/main/ikuuu-checkin-surge.js, timeout=300, argument=notify_result=true&notify_traffic=true&node=节点选择
+
+[MITM]
+hostname = %APPEND% ikuuu.org

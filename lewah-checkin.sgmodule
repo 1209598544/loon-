@@ -1,0 +1,12 @@
+#!name=乐蛙每日签到
+#!desc=每天 8:05 自动签到乐蛙私人影库（fp.taotu.ink）领爆米花，通知余额、连签天数和会员剩余天数。首次使用：把模块参数 capture_cookie 改成 true，打开一次 fp.taotu.ink 抓 Cookie，抓到后改回 false。签到固定走直连。
+#!author=Muse
+#!arguments=capture_cookie:false
+#!arguments-desc=capture_cookie：需要重新抓 Cookie 时改成 true，打开一次 fp.taotu.ink，抓到后改回 false。
+
+[Script]
+lewah-cookie = type=http-response, pattern=^https://fp\.taotu\.ink/api/auth/me, script-path=https://raw.githubusercontent.com/1209598544/loon-/main/lewah-checkin-surge.js, requires-body=false, timeout=30, argument=capture_cookie={{{capture_cookie}}}
+lewah-checkin = type=cron, cronexp="5 8 * * *", script-path=https://raw.githubusercontent.com/1209598544/loon-/main/lewah-checkin-surge.js, timeout=300, argument=notify_result=true&notify_balance=true&notify_membership=true
+
+[MITM]
+hostname = %APPEND% fp.taotu.ink
