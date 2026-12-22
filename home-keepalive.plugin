@@ -1,0 +1,6 @@
+#!name=回家通道保活
+#!desc=每 5 分钟经 muse 节点静默探一次旁路由，保持 Tailscale 直连不过期，Wi-Fi/流量切换后自动重连。不弹通知。
+#!author=傻蛋
+
+[Script]
+cron "*/5 * * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/home-keepalive.js, timeout=30, tag=回家保活
