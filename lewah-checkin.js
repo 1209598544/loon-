@@ -5,9 +5,9 @@
 //     开关打开时每次抓取都会通知结果（成功/没登录），方便确认有没有抓到
 //  2. cron 模式：每天定时用之前保存的 Cookie 请求签到接口，
 //     并按插件开关通知结果、爆米花余额和会员剩余天数
-// 签到接口：POST https://fp.taotu.ink/api/auth/sign-in
+// 签到接口：POST https://fp.atrct.cn/api/auth/sign-in
 // 爆米花余额和连签天数：签到接口返回里直接带最新值（popcorn / streak）
-// 会员剩余天数：签到后读账号信息 https://fp.taotu.ink/api/auth/me，
+// 会员剩余天数：签到后读账号信息 https://fp.atrct.cn/api/auth/me，
 //     用 user.membershipExpiry（到期时间）算剩余天数，算法和网页上一致
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
@@ -19,9 +19,9 @@
 
 var COOKIE_KEY = "lewah_cookie";
 var NOTIFY_AT_KEY = "lewah_capture_notify_at";
-var SIGNIN_URL = "https://fp.taotu.ink/api/auth/sign-in";
-var ME_URL = "https://fp.taotu.ink/api/auth/me";
-var HOME_URL = "https://fp.taotu.ink/home";
+var SIGNIN_URL = "https://fp.atrct.cn/api/auth/sign-in";
+var ME_URL = "https://fp.atrct.cn/api/auth/me";
+var HOME_URL = "https://fp.atrct.cn/home";
 var UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
 // ---------- 开关解析 ----------
@@ -102,7 +102,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
   var savedCookie = $persistentStore.read(COOKIE_KEY);
 
   if (!savedCookie) {
-    $notification.post("乐蛙签到", "签到失败", "没有找到登录 Cookie，请打开插件里的手动抓取 Cookie 开关，再打开一次 fp.taotu.ink 抓取。");
+    $notification.post("乐蛙签到", "签到失败", "没有找到登录 Cookie，请打开插件里的手动抓取 Cookie 开关，再打开一次 fp.atrct.cn 抓取。");
     $done();
   } else {
     var baseHeaders = {
@@ -197,7 +197,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           "Accept": "application/json",
           "User-Agent": UA,
           "Referer": HOME_URL,
-          "Origin": "https://fp.taotu.ink"
+          "Origin": "https://fp.atrct.cn"
         },
         body: "",
         node: "DIRECT",
