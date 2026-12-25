@@ -1,11 +1,11 @@
 // ikuuu 每日自动签到脚本（Loon 用）
 // 两种运行模式共用一个文件：
-//  1. http-request 模式：打开 ikuuu.org 的用户中心时抓取登录 Cookie，
+//  1. http-request 模式：打开 ikuuu.top 的用户中心时抓取登录 Cookie，
 //     只有插件里的“手动抓取 Cookie”开关打开时才抓，平时关着就什么都不做
 //  2. cron 模式：每天定时用之前保存的 Cookie 请求签到接口，
 //     并按插件开关通知结果和剩余流量
-// 签到接口：POST https://ikuuu.org/user/checkin（SSPanel 通用接口）
-// 剩余流量：签到后从用户中心页面 https://ikuuu.org/user 直接读取最新值
+// 签到接口：POST https://ikuuu.top/user/checkin（SSPanel 通用接口）
+// 剩余流量：签到后从用户中心页面 https://ikuuu.top/user 直接读取最新值
 // 注意：这个站把整页 HTML 用 Base64 包在 originBody 变量里发过来
 // （浏览器里由 JS 解码后 document.write 渲染），直接在原始 HTML 里
 // 是找不到“流量”二字的，必须先解开 Base64 再解析，否则永远读取失败。
@@ -20,8 +20,8 @@ var VERSION = "2026-12-16-route-fallback";
 // 签到不强制直连，跟随 Loon 规则走。
 
 var COOKIE_KEY = "ikuuu_cookie";
-var CHECKIN_URL = "https://ikuuu.org/user/checkin";
-var USER_URL = "https://ikuuu.org/user";
+var CHECKIN_URL = "https://ikuuu.top/user/checkin";
+var USER_URL = "https://ikuuu.top/user";
 var UA = "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
 
 // ---------- 开关解析 ----------
@@ -192,7 +192,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
   var savedCookie = $persistentStore.read(COOKIE_KEY);
 
   if (!savedCookie) {
-    $notification.post("ikuuu 签到", "签到失败", "没有找到登录 Cookie，请打开插件里的手动抓取 Cookie 开关，再打开一次 ikuuu.org 抓取。");
+    $notification.post("ikuuu 签到", "签到失败", "没有找到登录 Cookie，请打开插件里的手动抓取 Cookie 开关，再打开一次 ikuuu.top 抓取。");
     $done();
   } else {
     var baseHeaders = {
@@ -279,7 +279,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
       fetchTraffic(function (res) { notify(res.mb, res.debug); });
     }
 
-    // 签到请求：跟随 Loon 规则走，不强制直连（电信 5G 直连 ikuuu.org 会超时）。
+    // 签到请求：跟随 Loon 规则走，不强制直连（电信 5G 直连 ikuuu.top 会超时）。
     // 早上 8:00 手机刚被定时任务唤醒时网络
     // 经常还没准备好，单次请求容易超时/被拒绝，所以失败后间隔重试，
     // 最多试 5 次；手动运行时网络是通的，通常第一次就成功，不受影响。
@@ -298,7 +298,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           "X-Requested-With": "XMLHttpRequest",
           "User-Agent": UA,
           "Referer": USER_URL,
-          "Origin": "https://ikuuu.org"
+          "Origin": "https://ikuuu.top"
         },
         body: "",
         node: usedRoute,
