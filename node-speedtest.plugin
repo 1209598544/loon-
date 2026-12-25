@@ -1,0 +1,10 @@
+#!name=节点吞吐量测试
+#!desc=测节点真实下载速度。在所有节点页面长按一个节点运行本脚本测该节点；也可以在插件里手动运行测当前策略组。默认下载 10MB，会消耗节点流量。
+#!author=傻蛋
+
+[Argument]
+size_mb = select,10,4,25,50,type=number,tag=测试大小(MB),desc=越大越准，越耗流量
+policy = select,"节点选择","香港节点","美国节点","DIRECT",type=string,tag=手动运行测哪个策略组,desc=长按节点运行时忽略此项
+
+[Script]
+generic script-path=https://raw.githubusercontent.com/1209598544/loon-/main/node-speedtest.js, timeout=180, tag=节点吞吐量测试, argument=[{size_mb},{policy}]
