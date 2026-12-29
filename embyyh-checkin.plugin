@@ -1,0 +1,15 @@
+#!name=EmbyPulse 每日签到
+#!desc=每天 8:10 自动签到 embyyh.dijia.de 签到盲盒领积分。点进插件有开关：通知签到结果、手动抓取 Cookie（默认关，需要重新抓时打开，打开后打开一次站点页面就能抓到，抓到后记得关掉）。签到默认走节点选择，失败自动换直连重试。
+#!author=傻蛋
+
+[Argument]
+notify_result = switch,true,type=boolean,tag=通知签到结果,desc=签到后推送结果通知，关掉就不提示
+capture_cookie = switch,false,type=boolean,tag=手动抓取 Cookie,desc=需要重新抓 Cookie 时才打开，打开后打开一次 embyyh.dijia.de 就能抓到，抓到后记得关掉
+node = select,"节点选择","DIRECT",type=string,tag=签到走哪条路,desc=默认先走节点选择，失败自动换另一条路重试
+
+[Script]
+http-request ^https:\/\/embyyh\.dijia\.de\/ script-path=https://raw.githubusercontent.com/1209598544/loon-/main/embyyh-checkin.js, requires-body=false, timeout=30, tag=EmbyPulse Cookie 获取, argument=[{capture_cookie}]
+cron "10 8 * * *" script-path=https://raw.githubusercontent.com/1209598544/loon-/main/embyyh-checkin.js?v=20261229, timeout=120, tag=EmbyPulse 每日签到, argument=[{notify_result},{node}]
+
+[MITM]
+hostname = embyyh.dijia.de
