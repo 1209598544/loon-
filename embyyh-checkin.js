@@ -53,7 +53,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
         url: CHECKIN_URL,
         node: routes[i],
         headers: { "Cookie": savedCookie, "User-Agent": UA, "Referer": "https://embyyh.dijia.de/?tab=profile" },
-        timeout: 30
+        timeout: 30000
       }, function (error, response, data) {
         if (error || !response) {
           if (i + 1 < routes.length) { attempt(i + 1); return; }
@@ -67,7 +67,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
           if (opts.notify_result) notify("EmbyPulse 签到成功", "获得 " + (obj.reward || 0) + " 积分，余额 " + (obj.balance != null ? obj.balance : "?") + " Pts");
         } else {
           var msg = (obj && obj.message) || ("HTTP " + response.status);
-          if (/已签|already/i.test(msg)) {
+          if (/已签|已经签|already/i.test(msg)) {
             if (opts.notify_result) notify("EmbyPulse 今日已签", msg);
           } else if (response.status === 401 || response.status === 403 || /登录|未登录|login/i.test(msg)) {
             if (opts.notify_result) notify("EmbyPulse 签到失败", "Cookie 可能过期了，打开手动抓取开关重新抓一次（" + msg + "）");
