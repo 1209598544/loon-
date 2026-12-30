@@ -87,7 +87,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
   if (opts.capture_cookie) {
     var status = (typeof $response !== "undefined" && $response && $response.status) ? $response.status : 0;
     var cookie = $request.headers["Cookie"] || $request.headers["cookie"] || "";
-    if (cookie && status === 200) {
+    if (cookie && cookie.indexOf("=") > 0 && status === 200) {
       $persistentStore.write(cookie, COOKIE_KEY);
       if (shouldNotifyCapture()) {
         $notification.post("乐蛙签到", "Cookie 获取成功", "已保存登录状态，每天 8:05 自动签到领爆米花，记得把手动抓取 Cookie 开关关掉。");
