@@ -93,7 +93,7 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
         $notification.post("乐蛙签到", "Cookie 获取成功", "已保存登录状态，每天 8:05 自动签到领爆米花，记得把手动抓取 Cookie 开关关掉。");
       }
     } else if (shouldNotifyCapture()) {
-      $notification.post("乐蛙签到", "Cookie 抓取失败", "还没登录或登录已过期，请先在浏览器里登录乐蛙，再打开一次页面抓取。");
+      $notification.post("乐蛙签到", "Cookie 抓取失败", "状态码 " + status + "，Cookie " + (cookie ? "有" : "无") + "，路径 " + ($request.url || ""));
     }
   }
   $done({});
