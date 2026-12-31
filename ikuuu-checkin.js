@@ -11,7 +11,7 @@
 // 是找不到“流量”二字的，必须先解开 Base64 再解析，否则永远读取失败。
 // 流量读不到时，通知里会附带一段调试信息（版本号、页面状态、长度、
 // 是否解过码、“流量”在正文/代码里还是没有、附近片段），用来定位页面结构问题。
-var VERSION = "2026-12-16-route-fallback";
+var VERSION = "2026-12-31-traffic-retry";
 //
 // 插件开关（插件 [Argument] 里设置，脚本通过 $argument 收到）：
 //  notify_result  是否通知签到结果（默认开）
@@ -205,10 +205,13 @@ if (typeof $request !== "undefined" && $request && $request.headers) {
     // 读一次用户中心页面，返回 {mb, debug}：mb 是剩余流量（MB），
     // 读不到时 debug 带一段页面诊断信息，成功时 debug 为 null；跟随 Loon 规则走
     var usedRoute = opts.node;
-    function fetchTraffic(callback) {
-      var reqOpts = { url: USER_URL, headers: baseHeaders, node: usedRoute, timeout: 20000 };
+    function fetchTraffic(callback, attempt) {
+      attempt = attempt || 1;
+      var route = attempt % 2 === 1 ? usedRoute : (usedRoute === "DIRECT" ? "节点选择" : "DIRECT");
+      var reqOpts = { url: USER_URL, headers: baseHeaders, node: route, timeout: 20000 };
       $httpClient.get(reqOpts, function (error, response, data) {
         if (error || !data) {
+          if (attempt < 4) { setTimeout(function () { fetchTraffic(callback, attempt + 1); }, 3000); return; }
           callback({ mb: null, debug: "调试 v" + VERSION + " 页面请求失败" + (error ? "（" + error + "）" : "") });
           return;
         }
