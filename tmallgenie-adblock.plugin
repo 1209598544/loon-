@@ -1,0 +1,11 @@
+#!name=天猫精灵去广告
+#!desc=拦截天猫精灵 App 开屏广告接口（aicloud.splash）、广告投放接口（advertisementservice.getadv），并过滤「我的」页营销入口。需要开启 MITM 并信任证书。
+#!author=Muse
+
+[Rewrite]
+request if ${url} ~= /^https?:\/\/acs\.m\.taobao\.com\/gw\/mtop\.alibaba\.aicloud\.splash/i then reject(200, " ")
+request if ${url} ~= /^https?:\/\/acs\.m\.taobao\.com\/gw\/mtop\.alibaba\.advertisementservice\.getadv\//i then reject(200, " ")
+response if ${url} ~= /^https?:\/\/acs\.m\.taobao\.com\/gw\/mtop\.alibaba.*mytab/i then response.json.jq(".data.model.children |= map(select(.name | contains(\"营销\") | not))")
+
+[MITM]
+hostname = acs.m.taobao.com
