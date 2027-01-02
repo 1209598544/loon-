@@ -1,11 +1,18 @@
 #!name=天猫精灵去广告
-#!desc=拦截天猫精灵 App 开屏广告接口（aicloud.splash）、广告投放接口（advertisementservice.getadv），并过滤「我的」页营销入口。需要开启 MITM 并信任证书。
+#!desc=拦截开屏/广告投放接口；首页横幅、底部权益、会员入口可按开关自定义显示或隐藏。需要开启 MITM 并信任证书。
 #!author=Muse
+
+[Argument]
+hide_banner = switch,true,type=boolean,tag=隐藏首页横幅,desc=隐藏首页中间活动横幅和顶部福利条
+hide_rights = switch,true,type=boolean,tag=隐藏权益,desc=隐藏底部权益入口
+hide_member = switch,false,type=boolean,tag=隐藏会员,desc=隐藏会员入口（默认显示）
 
 [Rewrite]
 request if ${url} ~= /^https?:\/\/acs\.m\.taobao\.com\/gw\/mtop\.alibaba\.aicloud\.splash/i then reject(200, " ")
 request if ${url} ~= /^https?:\/\/acs\.m\.taobao\.com\/gw\/mtop\.alibaba\.advertisementservice\.getadv\//i then reject(200, " ")
-response if ${url} ~= /^https?:\/\/acs\.m\.taobao\.com\/gw\/mtop\.alibaba.*mytab/i then response.json.jq(".data.model.children |= map(select(.name | contains(\"营销\") | not))")
+
+[Script]
+http-response ^https?:\/\/acs\.m\.taobao\.com\/gw\/mtop\.alibaba\. script-path=https://raw.githubusercontent.com/1209598544/loon-/main/tmallgenie-clean.js, requires-body=true, timeout=30, tag=天猫精灵首页净化, argument=[{hide_banner},{hide_rights},{hide_member}]
 
 [MITM]
 hostname = acs.m.taobao.com
